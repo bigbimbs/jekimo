@@ -120,6 +120,7 @@ export interface StoredEvent {
 
 export interface EventQuery {
   database?: boolean;
+  spans?: boolean;
   kind?: "log" | "event";
   trace_id?: string;
   severity?: string;
@@ -139,7 +140,10 @@ export interface EventPage {
 export interface EventSummary {
   from: string;
   to: string;
+  /** Exceptions, logs, and custom events only. */
   activity: { hour: string; kind: EventKind; severity: Severity; count: number }[];
+  span_count: number;
+  database_call_count: number;
 }
 
 export interface IssueDetail {

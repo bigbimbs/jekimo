@@ -1,3 +1,4 @@
+import type { EventEnvelope } from "@jekimo/event-schema";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,12 +6,17 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ErrorState, PageHeader, PageLoader } from "../../components/states";
 import { Button } from "../../components/ui/button";
 import { Input, NativeSelect } from "../../components/ui/input";
-import { TRACE_ID_PATTERN } from "../../constants/tracing";
+import { SPAN_FINGERPRINT_PREFIX, TRACE_ID_PATTERN } from "../../constants/tracing";
 import { useApi } from "../../lib/api-context";
 import { useFormat } from "../../lib/format";
 import { useProject } from "../projects/use-project";
 
 import { TraceWaterfall } from "./trace-waterfall";
+
+function recordType(event: EventEnvelope) {
+  if (event.database) return "query";
+  return event.fingerprint?.startsWith(SPAN_FINGERPRINT_PREFIX) ? "span" : event.kind;
+}
 
 export function TracePage() {
   const { t } = useTranslation("traces"),
@@ -98,7 +104,7 @@ export function TracePage() {
                   className="grid gap-2 rounded-lg border border-border p-4"
                 >
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <span>{t(event.database ? "query" : event.kind)}</span>
+                    <span>{t(recordType(event))}</span>
                     <span>{format.dateTime(received_at)}</span>
                     <span>{event.service}</span>
                     <span>{event.environment}</span>

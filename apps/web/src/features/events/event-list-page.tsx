@@ -43,6 +43,7 @@ export function EventListPage({ kind }: { kind: "log" | "event" }) {
   const query: EventQuery = {
     kind,
     database: false,
+    spans: false,
     ...window,
     limit: EVENT_PAGE_SIZE,
     ...(severity && { severity }),
