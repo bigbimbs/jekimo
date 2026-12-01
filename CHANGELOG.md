@@ -109,5 +109,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The ingestion keys table no longer shows a future "Stops working" time for a key that was rotated and then revoked. Revoked and expired keys now show when they stopped working; active and rotating keys still show when they will.
 - Cron run history shows runs shorter than a second in milliseconds, for example "42 ms", instead of "0 seconds". Longer runs show tenths of a second under a minute, then minutes and seconds, or hours and minutes.
 - The trace page's **Time window** select now shows the window being searched. A trace opened from **View request trace** shows its two-day window as a custom range, and **Find trace** keeps that window instead of switching to the last 24 hours.
+- Cron monitor cards and run history show times in the monitor's timezone and name the zone, for example "Nov 16, 2026, 2:00:00 AM UTC", so "Next expected start" matches the schedule printed above it. Hover a time to see it in your local time.
 
 [Unreleased]: https://github.com/bigbimbs/jekimo/commits/main

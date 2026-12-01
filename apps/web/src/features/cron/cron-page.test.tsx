@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Outlet } from "react-router";
 import { expect, it, vi } from "vitest";
+import { formatDateTimeWithZone } from "../../lib/format";
 import { fakeApi, project, renderApp } from "../../test/render";
 import type { Api } from "../../types/api";
 import type { CronRun } from "../../types/cron";
@@ -81,6 +82,30 @@ it("shows sub-second durations in milliseconds and no duration without a start a
     "Duration: 42 ms",
     "Duration: 1 min 1 sec",
   ]);
+});
+it("shows the card and run history times in the monitor's time zone, with local time on hover", async () => {
+  const api = fakeApi({
+    listCronMonitors: vi.fn().mockResolvedValue([
+      {
+        ...monitor,
+        timezone: "America/New_York",
+        health: "healthy",
+        nextExpectedAt: "2026-11-16T07:00:00Z",
+        lastSuccessAt: "2026-11-15T07:00:05Z",
+      },
+    ]),
+    listNotificationChannels: vi.fn().mockResolvedValue([]),
+    listCronRuns: vi.fn().mockResolvedValue([run("ok", "ok", "2026-11-15T07:00:05Z", "2026-11-15T07:00:06Z")]),
+  });
+  renderCronPage(api);
+  const next = await screen.findByText("Nov 16, 2026, 2:00:00 AM EST");
+  expect(next).toHaveAttribute("datetime", "2026-11-16T07:00:00Z");
+  expect(next).toHaveAttribute("title", `Your local time: ${formatDateTimeWithZone("en", "2026-11-16T07:00:00Z")}`);
+  expect(screen.getByText("Nov 15, 2026, 2:00:05 AM EST")).toBeInTheDocument();
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "View runs and setup" }));
+  await screen.findByText("Completed");
+  expect(screen.getAllByText("Nov 15, 2026, 2:00:05 AM EST")).toHaveLength(2);
 });
 it("creates a monitor with schedule and thresholds", async () => {
   const api = fakeApi({

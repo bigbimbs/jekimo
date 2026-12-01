@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration } from "./format";
+import { formatDateTimeWithZone, formatDuration } from "./format";
 
 describe("formatDuration", () => {
   it.each([
@@ -23,5 +23,20 @@ describe("formatDuration", () => {
 
   it("never shows a negative duration", () => {
     expect(formatDuration("en", -5)).toBe("0 ms");
+  });
+});
+
+describe("formatDateTimeWithZone", () => {
+  const iso = "2026-11-16T03:00:00Z";
+
+  it("names the zone it formats in", () => {
+    expect(formatDateTimeWithZone("en", iso, "UTC")).toBe("Nov 16, 2026, 3:00:00 AM UTC");
+    expect(formatDateTimeWithZone("en", iso, "America/New_York")).toBe("Nov 15, 2026, 10:00:00 PM EST");
+  });
+
+  it("uses the viewer's zone, still named, without a zone or with one Intl does not know", () => {
+    const local = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "long" }).format(new Date(iso));
+    expect(formatDateTimeWithZone("en", iso)).toBe(local);
+    expect(formatDateTimeWithZone("en", iso, "Not/AZone")).toBe(local);
   });
 });

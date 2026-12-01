@@ -48,6 +48,18 @@ export function formatDateTime(locale: string, iso: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(iso));
 }
 
+/** Date and time with its zone's name, in `timeZone` (an IANA name) or else the viewer's zone. */
+export function formatDateTimeWithZone(locale: string, iso: string, timeZone?: string): string {
+  const options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "long" };
+  const date = new Date(iso);
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, ...(timeZone && { timeZone }) }).format(date);
+  } catch {
+    // A zone missing from the browser's time zone data falls back to local time, still labelled.
+    return new Intl.DateTimeFormat(locale, options).format(date);
+  }
+}
+
 export function formatNumber(locale: string, value: number, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(locale, options).format(value);
 }
@@ -59,6 +71,7 @@ export function useFormat() {
   return {
     relative: (iso: string) => formatRelative(locale, iso),
     dateTime: (iso: string) => formatDateTime(locale, iso),
+    dateTimeWithZone: (iso: string, timeZone?: string) => formatDateTimeWithZone(locale, iso, timeZone),
     number: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(locale, value, options),
     duration: (ms: number) => formatDuration(locale, ms),
   };

@@ -18,6 +18,8 @@ Open **Cron jobs** at `/projects/:projectId/cron`. Project readers can view heal
 
 Each project supports at most 100 monitors. Settings are selected at creation; editing schedules and deleting monitors are not in this first version. Pause the old monitor and create a replacement when changing a schedule. Resume starts a fresh schedule from the current time and resets the incident/threshold state, without backfilling the paused period. Pausing preserves completed history and marks currently running jobs as cancelled; a late completion for those run IDs cannot reopen or recover an incident.
 
+Each monitor card shows the next expected start and the last successful run in the monitor's timezone, with the zone named (for example `Nov 16, 2026, 2:00:00 AM UTC` for `0 2 * * *` in `UTC`), so they line up with the schedule. Run history uses the same zone. Hover a time to see it in your own timezone.
+
 ## Send check-ins
 
 Use a project ingestion key in `Authorization: Bearer …`. Dashboard session cookies cannot authenticate check-ins. Keys are subject to revocation, expiry, project-disabled checks, and disk-full refusal. The server derives the project from the credential and rejects project IDs supplied in a request body.

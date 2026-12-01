@@ -15,7 +15,6 @@ export function CronPage() {
   const { t } = useTranslation("cron");
   const api = useApi();
   const project = useProject();
-  const format = useFormat();
   const { permissions } = useProjectPermissions(project.id);
   const manage = permissions.has("settings.manage");
   const monitors = useQuery({
@@ -76,11 +75,11 @@ export function CronPage() {
               <dl className="grid gap-3 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("next")}</dt>
-                  <dd>{m.enabled ? format.dateTime(m.nextExpectedAt) : t("paused")}</dd>
+                  <dd>{m.enabled ? <MonitorTime iso={m.nextExpectedAt} timeZone={m.timezone} /> : t("paused")}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("lastSuccess")}</dt>
-                  <dd>{m.lastSuccessAt ? format.dateTime(m.lastSuccessAt) : t("never")}</dd>
+                  <dd>{m.lastSuccessAt ? <MonitorTime iso={m.lastSuccessAt} timeZone={m.timezone} /> : t("never")}</dd>
                 </div>
               </dl>
               <div className="flex flex-wrap gap-2">
@@ -178,6 +177,17 @@ export function CronPage() {
     </div>
   );
 }
+
+function MonitorTime({ iso, timeZone }: { iso: string; timeZone: string }) {
+  const { t } = useTranslation("cron");
+  const format = useFormat();
+  return (
+    <time dateTime={iso} title={t("localTime", { time: format.dateTimeWithZone(iso) })}>
+      {format.dateTimeWithZone(iso, timeZone)}
+    </time>
+  );
+}
+
 /** Completion-only heartbeats and runs still in progress have no measured duration. */
 function runDuration(run: CronRun): number | null {
   if (!run.startedAt || !run.finishedAt) return null;
@@ -224,13 +234,12 @@ function CronDetails({ projectId, monitor }: { projectId: string; monitor: CronM
         {runs.isError && <ErrorState error={runs.error} />}
         {runs.data?.length === 0 && <p className="text-sm">{t("noRuns")}</p>}
         {runs.data?.map((r) => {
+          const at = r.startedAt ?? r.expectedAt ?? r.finishedAt;
           const duration = runDuration(r);
           return (
             <div key={r.id} className="grid gap-2 rounded-md bg-muted/40 p-3 text-sm sm:grid-cols-2">
               <p className="font-medium">{t(`status.${r.status}`)}</p>
-              <p className="text-muted-foreground">
-                {format.dateTime(r.startedAt ?? r.expectedAt ?? r.finishedAt ?? "")}
-              </p>
+              <p className="text-muted-foreground">{at && <MonitorTime iso={at} timeZone={monitor.timezone} />}</p>
               {duration !== null && <p>{t("duration", { duration: format.duration(duration) })}</p>}
             </div>
           );
