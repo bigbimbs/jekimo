@@ -40,8 +40,7 @@
   },
   "started": "Started",
   "finished": "Finished",
-  "duration": "Duration",
-  "seconds": "{count, plural, one {# second} other {# seconds}}",
+  "duration": "Duration: {duration}",
   "view": "View runs and setup",
   "close": "Close details"
 }

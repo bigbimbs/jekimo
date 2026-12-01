@@ -7,7 +7,7 @@ import { Button } from "../../components/ui/button";
 import { Input, NativeSelect } from "../../components/ui/input";
 import { useApi } from "../../lib/api-context";
 import { useFormat } from "../../lib/format";
-import type { CronMonitor, CronMonitorInput } from "../../types/cron";
+import type { CronMonitor, CronMonitorInput, CronRun } from "../../types/cron";
 import { useProjectPermissions } from "../projects/permissions";
 import { useProject } from "../projects/use-project";
 
@@ -178,6 +178,13 @@ export function CronPage() {
     </div>
   );
 }
+/** Completion-only heartbeats and runs still in progress have no measured duration. */
+function runDuration(run: CronRun): number | null {
+  if (!run.startedAt || !run.finishedAt) return null;
+  const ms = Date.parse(run.finishedAt) - Date.parse(run.startedAt);
+  return Number.isFinite(ms) ? Math.max(0, ms) : null;
+}
+
 function CronDetails({ projectId, monitor }: { projectId: string; monitor: CronMonitor }) {
   const { t } = useTranslation("cron");
   const api = useApi();
@@ -216,22 +223,18 @@ function CronDetails({ projectId, monitor }: { projectId: string; monitor: CronM
         <p className="text-xs text-muted-foreground">{t("historyHint")}</p>
         {runs.isError && <ErrorState error={runs.error} />}
         {runs.data?.length === 0 && <p className="text-sm">{t("noRuns")}</p>}
-        {runs.data?.map((r) => (
-          <div key={r.id} className="grid gap-2 rounded-md bg-muted/40 p-3 text-sm sm:grid-cols-2">
-            <p className="font-medium">{t(`status.${r.status}`)}</p>
-            <p className="text-muted-foreground">
-              {format.dateTime(r.startedAt ?? r.expectedAt ?? r.finishedAt ?? "")}
-            </p>
-            {r.startedAt && r.finishedAt && (
-              <p>
-                {t("duration")}:{" "}
-                {t("seconds", {
-                  count: Math.max(0, Math.round((Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 1000)),
-                })}
+        {runs.data?.map((r) => {
+          const duration = runDuration(r);
+          return (
+            <div key={r.id} className="grid gap-2 rounded-md bg-muted/40 p-3 text-sm sm:grid-cols-2">
+              <p className="font-medium">{t(`status.${r.status}`)}</p>
+              <p className="text-muted-foreground">
+                {format.dateTime(r.startedAt ?? r.expectedAt ?? r.finishedAt ?? "")}
               </p>
-            )}
-          </div>
-        ))}
+              {duration !== null && <p>{t("duration", { duration: format.duration(duration) })}</p>}
+            </div>
+          );
+        })}
       </section>
     </div>
   );

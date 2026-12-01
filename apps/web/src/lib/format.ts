@@ -19,6 +19,31 @@ export function formatRelative(locale: string, iso: string, now = Date.now()): s
   return rtf.format(0, "second");
 }
 
+const LARGE_UNIT_PAIRS = [
+  ["day", 86400000, "hour", 3600000],
+  ["hour", 3600000, "minute", 60000],
+] as const;
+const MINUTES_AND_SECONDS = ["minute", 60000, "second", 1000] as const;
+
+/** Milliseconds under a second, tenths of a second under a minute, then the two largest whole units. */
+export function formatDuration(locale: string, ms: number): string {
+  const unit = (value: number, name: string, maximumFractionDigits = 0) =>
+    new Intl.NumberFormat(locale, { style: "unit", unit: name, unitDisplay: "short", maximumFractionDigits }).format(
+      value,
+    );
+  const milliseconds = Math.max(0, Math.round(ms));
+  if (milliseconds < 1000) return unit(milliseconds, "millisecond");
+  const tenths = Math.round(milliseconds / 100);
+  if (tenths < 600) return unit(tenths / 10, "second", 1);
+  const [major, majorSize, minor, minorSize] =
+    LARGE_UNIT_PAIRS.find(([, size, , step]) => Math.round(milliseconds / step) * step >= size) ?? MINUTES_AND_SECONDS;
+  const total = Math.round(milliseconds / minorSize) * minorSize;
+  const majorCount = Math.floor(total / majorSize);
+  const minorCount = (total - majorCount * majorSize) / minorSize;
+  const parts = minorCount > 0 ? [unit(majorCount, major), unit(minorCount, minor)] : [unit(majorCount, major)];
+  return new Intl.ListFormat(locale, { type: "unit", style: "narrow" }).format(parts);
+}
+
 export function formatDateTime(locale: string, iso: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(iso));
 }
@@ -35,5 +60,6 @@ export function useFormat() {
     relative: (iso: string) => formatRelative(locale, iso),
     dateTime: (iso: string) => formatDateTime(locale, iso),
     number: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(locale, value, options),
+    duration: (ms: number) => formatDuration(locale, ms),
   };
 }
