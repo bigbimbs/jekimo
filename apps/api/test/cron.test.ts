@@ -1,11 +1,21 @@
 import { randomUUID } from "node:crypto";
-import type { CronRepository } from "@jekimo/storage-postgres";
+import {
+  type CronRepository,
+  INGEST_QUEUE,
+  type IngestJob,
+  PostgresCronRepository,
+  PostgresEventStore,
+  PostgresMetadataRepository,
+  PostgresQueue,
+} from "@jekimo/storage-postgres";
 import { MemoryEventStore, MemoryMetadataRepository, MemoryQueue } from "@jekimo/storage-postgres/memory";
+import { createTestDatabase, hasDatabase, type TestDatabase } from "@jekimo/storage-postgres/testing";
 import type { FastifyInstance } from "fastify";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
+import { CSRF_HEADER, SESSION_COOKIE } from "../src/constants/index.js";
 import { generateIngestionKey } from "../src/keys.js";
-import { fakeHasher, PASSWORD } from "./helpers.js";
+import { fakeHasher, PASSWORD, SETUP_TOKEN } from "./helpers.js";
 
 describe("cron API", () => {
   let app: FastifyInstance;
@@ -147,5 +157,95 @@ describe("cron API", () => {
       });
       expect(res.statusCode).toBe(status);
     }
+  });
+});
+
+describe.skipIf(!hasDatabase)("cron audit log on PostgreSQL", () => {
+  let db: TestDatabase;
+  let app: FastifyInstance;
+  let admin: Record<string, string>;
+  let projectId: string;
+
+  beforeAll(async () => {
+    db = await createTestDatabase();
+    app = await buildApp({
+      metadata: new PostgresMetadataRepository(db.pool),
+      events: new PostgresEventStore(db.pool),
+      queue: new PostgresQueue<IngestJob>(db.pool, INGEST_QUEUE),
+      hasher: fakeHasher,
+      setupToken: SETUP_TOKEN,
+      cron: new PostgresCronRepository(db.pool),
+    });
+    const setup = await app.inject({
+      method: "POST",
+      url: "/api/v1/setup",
+      payload: { setup_token: SETUP_TOKEN, email: "admin@example.test", password: PASSWORD, project_name: "Billing" },
+    });
+    expect(setup.statusCode).toBe(201);
+    projectId = setup.json().project.id;
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { email: "admin@example.test", password: PASSWORD },
+    });
+    admin = {
+      cookie: `${SESSION_COOKIE}=${login.cookies.find((c) => c.name === SESSION_COOKIE)!.value}`,
+      [CSRF_HEADER]: login.json().csrf_token,
+    };
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await db?.close();
+  });
+
+  it("records create, pause and resume as filterable cron monitor actions", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: `/api/v1/projects/${projectId}/cron-monitors`,
+      headers: admin,
+      payload: {
+        name: "Nightly backup",
+        expression: "0 2 * * *",
+        timezone: "UTC",
+        graceSeconds: 60,
+        maxRuntimeSeconds: 300,
+        failureThreshold: 1,
+        recoveryThreshold: 1,
+        channelId: null,
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const monitorId = created.json().monitor.id as string;
+    for (const enabled of [false, true]) {
+      const res = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/projects/${projectId}/cron-monitors/${monitorId}`,
+        headers: admin,
+        payload: { enabled },
+      });
+      expect(res.statusCode, res.body).toBe(200);
+    }
+
+    const catalogue = await app.inject({ method: "GET", url: "/api/v1/audit-log/actions", headers: admin });
+    expect(catalogue.json().actions).toEqual(
+      expect.arrayContaining(["cron_monitor.created", "cron_monitor.paused", "cron_monitor.resumed"]),
+    );
+    const target = { type: "cron_monitor", id: monitorId };
+    for (const [action, details] of [
+      ["cron_monitor.created", { name: "Nightly backup", expression: "0 2 * * *", timezone: "UTC" }],
+      ["cron_monitor.paused", { name: "Nightly backup" }],
+      ["cron_monitor.resumed", { name: "Nightly backup" }],
+    ] as const) {
+      const res = await app.inject({ method: "GET", url: `/api/v1/audit-log?action=${action}`, headers: admin });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json().entries).toEqual([expect.objectContaining({ action, target, project_id: projectId, details })]);
+    }
+    const settings = await app.inject({
+      method: "GET",
+      url: "/api/v1/audit-log?action=project.settings_updated",
+      headers: admin,
+    });
+    expect(settings.json().entries).toEqual([]);
   });
 });

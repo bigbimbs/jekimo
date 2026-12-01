@@ -128,15 +128,17 @@ export class PostgresCronRepository implements CronRepository {
           next,
         ],
       );
+      const monitor = firstRow(result.rows, "create cron monitor");
       await insertAudit(db, {
         actorUserId: access.userId,
-        action: "project.settings_updated",
+        action: "cron_monitor.created",
         projectId: access.projectId,
-        targetType: "project",
-        targetId: access.projectId,
-        details: { area: "cron_monitor", name: input.name },
+        targetType: "cron_monitor",
+        targetId: monitor.id,
+        viaInstanceAdmin: access.viaInstanceAdmin,
+        details: { name: monitor.name, expression: monitor.expression, timezone: monitor.timezone },
       });
-      return firstRow(result.rows, "create cron monitor");
+      return monitor;
     });
   }
   async setEnabled(access: ProjectAccess, id: string, enabled: boolean, now: Date): Promise<boolean> {
@@ -161,11 +163,12 @@ export class PostgresCronRepository implements CronRepository {
       );
       await insertAudit(db, {
         actorUserId: access.userId,
-        action: "project.settings_updated",
+        action: enabled ? "cron_monitor.resumed" : "cron_monitor.paused",
         projectId: access.projectId,
-        targetType: "project",
-        targetId: access.projectId,
-        details: { area: "cron_monitor", monitor_id: id, enabled },
+        targetType: "cron_monitor",
+        targetId: m.id,
+        viaInstanceAdmin: access.viaInstanceAdmin,
+        details: { name: m.name },
       });
       return true;
     });

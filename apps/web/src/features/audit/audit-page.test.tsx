@@ -149,6 +149,63 @@ it("shows emails and project names in audit cells while preserving IDs in expand
   expect(within(added).getByText("prj_a", { exact: true })).toBeVisible();
 });
 
+it("labels cron monitor actions, names the monitor, filters by them, and still renders older cron rows", async () => {
+  const user = userEvent.setup();
+  const monitor = (id: string, action: string): AuditEntry => ({
+    ...entry(id, action),
+    target: { type: "cron_monitor", id: "monitor-id" },
+    project_id: "prj_a",
+    details: { name: "Nightly backup" },
+  });
+  const listAudit = vi.fn().mockResolvedValue({
+    entries: [
+      monitor("4", "cron_monitor.resumed"),
+      monitor("3", "cron_monitor.paused"),
+      {
+        ...monitor("2", "cron_monitor.created"),
+        details: { name: "Nightly backup", expression: "0 2 * * *", timezone: "UTC" },
+      },
+      {
+        ...entry("1", "project.settings_updated"),
+        target: { type: "project", id: "prj_a" },
+        project_id: "prj_a",
+        details: { area: "cron_monitor", monitor_id: "monitor-id", enabled: false },
+      },
+    ],
+  });
+  renderApp(<AuditPage />, {
+    api: fakeApi({
+      ...options(),
+      listAuditActions: vi
+        .fn()
+        .mockResolvedValue([
+          "project.settings_updated",
+          "cron_monitor.created",
+          "cron_monitor.paused",
+          "cron_monitor.resumed",
+        ]),
+      listProjects: vi.fn().mockResolvedValue([project("prj_a", "Billing API")]),
+      listAudit,
+    }),
+  });
+  const table = await screen.findByRole("table");
+  for (const label of ["Cron monitor created", "Cron monitor paused", "Cron monitor resumed"]) {
+    const cells = within(within(table).getByRole("row", { name: new RegExp(label) })).getAllByRole("cell");
+    expect(cells[2]).toHaveTextContent(label);
+    expect(cells[3]).toHaveTextContent("Nightly backup");
+    expect(cells[3]).toHaveTextContent("Cron monitor");
+    expect(cells[3]).not.toHaveTextContent("monitor-id");
+  }
+  const legacy = within(within(table).getByRole("row", { name: /Project settings updated/ })).getAllByRole("cell");
+  await waitFor(() => expect(legacy[3]).toHaveTextContent("Billing API"));
+  await user.selectOptions(
+    screen.getByLabelText("Action"),
+    screen.getByRole("option", { name: "Cron monitor paused" }),
+  );
+  await user.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() => expect(listAudit).toHaveBeenLastCalledWith({ limit: 50, action: "cron_monitor.paused" }));
+});
+
 it("keeps missing actors distinct from system actions and labels unknown target types safely", async () => {
   renderApp(<AuditPage />, {
     api: fakeApi({
