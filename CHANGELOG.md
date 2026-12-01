@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A **Slack-compatible chat** connection type (`slack_compatible`) for Mattermost, Rocket.Chat, and other chat tools that accept Slack-style incoming webhooks on any public HTTPS host. Alerts arrive as readable message text with the trigger, project, environment, severity, title, and dashboard link, posted as "Jekimo" or an optional display name and icon where the chat server allows overrides. Mentions and Markdown links in titles and environment names are neutralized. The existing HTTPS, port 443, and public-address checks apply. Apply migration `0016` and update the API and worker together before adding one. See [notifications](docs/notifications.md#connect-mattermost).
+- Alerts now say where the problem is. Email subjects and Slack notification text read like "New issue in Billing API (production, error)", and generic webhook JSON adds `projectName`, `url`, and, where known, `environments` and `severity` (issue alerts) or `environment` (slow-query alerts). Existing webhook fields keep their meaning. See [message format](docs/notifications.md#message-format).
+
 - Recorded Node SDK spans and a timing waterfall with parent relationships, failures, and partial-data indicators. Opt-in Fastify lifecycle hooks and a Prisma model-query extension correlate request and database work without capturing raw URLs, SQL, arguments or results. Update API/worker before using reserved timing-span fingerprints; migration 0015 remains sufficient. See [request tracing](docs/request-tracing.md).
 
 - Opt-in PostgreSQL client/pool query instrumentation and isolated Node SDK request contexts. A new Traces page correlates recorded queries, logs, and errors by trace ID; migration `0015` adds indexed lookup. Automatic cross-service header propagation remains planned.

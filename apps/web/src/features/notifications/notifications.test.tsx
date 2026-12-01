@@ -79,6 +79,70 @@ it("creates a project connection and clears its destination", async () => {
   await screen.findByText("Settings saved.");
   expect(screen.getByLabelText("Recipient email")).toHaveValue("");
 });
+it("creates a Slack-compatible chat connection with an optional name and icon", async () => {
+  const api = fakeApi({
+    listNotificationChannels: vi.fn().mockResolvedValue([]),
+    listNotificationDeliveries: vi.fn().mockResolvedValue([]),
+    createNotificationChannel: vi
+      .fn()
+      .mockResolvedValue({ id: "channel", name: "Mattermost", kind: "slack_compatible", enabled: true }),
+  });
+  renderApp(
+    [
+      {
+        path: "/",
+        element: <Outlet context={{ project: project("one") }} />,
+        children: [{ index: true, element: <ProjectNotifications page="integrations" /> }],
+      },
+    ],
+    { api },
+  );
+  const user = userEvent.setup();
+  await screen.findByLabelText("Name");
+  expect(screen.queryByLabelText("Display name (optional)")).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("Channel type"), "slack_compatible");
+  expect(screen.getByLabelText("Channel type")).toHaveAccessibleDescription(/Mattermost, Rocket\.Chat/);
+  expect(screen.getByLabelText("Webhook URL")).toHaveAttribute("pattern", "https://.+");
+  await user.type(screen.getByLabelText("Name"), "Mattermost");
+  await user.type(screen.getByLabelText("Webhook URL"), "https://chat.example.test/hooks/synthetic");
+  await user.type(screen.getByLabelText("Display name (optional)"), "Jekimo staging");
+  await user.click(screen.getByRole("button", { name: "Add connection" }));
+  await waitFor(() =>
+    expect(api.createNotificationChannel).toHaveBeenCalledWith("one", {
+      name: "Mattermost",
+      kind: "slack_compatible",
+      destination: "https://chat.example.test/hooks/synthetic",
+      username: "Jekimo staging",
+    }),
+  );
+  await screen.findByText("Settings saved.");
+});
+it("checks Slack webhook addresses before saving", async () => {
+  renderApp(
+    [
+      {
+        path: "/",
+        element: <Outlet context={{ project: project("one") }} />,
+        children: [{ index: true, element: <ProjectNotifications page="integrations" /> }],
+      },
+    ],
+    {
+      api: fakeApi({
+        listNotificationChannels: vi.fn().mockResolvedValue([]),
+        listNotificationDeliveries: vi.fn().mockResolvedValue([]),
+      }),
+    },
+  );
+  const user = userEvent.setup();
+  await screen.findByLabelText("Name");
+  await user.selectOptions(screen.getByLabelText("Channel type"), "slack");
+  const destination = screen.getByLabelText("Webhook URL");
+  await user.type(destination, "https://chat.example.test/hooks/synthetic");
+  expect(destination).toBeInvalid();
+  await user.clear(destination);
+  await user.type(destination, "https://hooks.slack.com/services/T000/B000/synthetic");
+  expect(destination).toBeValid();
+});
 
 it("creates and edits a slow-query rule with saved filters", async () => {
   const rule = {

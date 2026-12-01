@@ -62,7 +62,7 @@ No additional database credentials are needed: reporting uses the project's exis
 
 ## Slow-query notifications
 
-Project administrators can create **A database call is slow** rules under **Alerts**, using an existing email, Slack, or webhook connection. Rules save an inclusive per-call threshold, optional exact environment/name filters, and a cooldown shared across matches. The Database page's exploration threshold does not modify these saved rules. See [notifications.md](notifications.md#slow-query-rules) for receipt windows, deduplication, and delivery behavior.
+Project administrators can create **A database call is slow** rules under **Alerts**, using an existing email, Slack, Slack-compatible chat, or webhook connection. Rules save an inclusive per-call threshold, optional exact environment/name filters, and a cooldown shared across matches. The Database page's exploration threshold does not modify these saved rules. See [notifications.md](notifications.md#slow-query-rules) for receipt windows, deduplication, and delivery behavior.
 
 ## Next capabilities
 

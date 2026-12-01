@@ -7,7 +7,7 @@ import type {
   ProjectAccess,
   SmtpSettings,
 } from "@jekimo/storage-postgres";
-import { openNotification, sealNotification } from "@jekimo/storage-postgres";
+import { NOTIFICATION_KINDS, openNotification, sealNotification } from "@jekimo/storage-postgres";
 import { ApiError } from "../../errors.js";
 import type { NotificationDeps } from "../../types/notifications.js";
 
@@ -39,6 +39,17 @@ function integer(body: Record<string, unknown>, key: string, min: number, max: n
 function email(value: string): string {
   if (!/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value)) return invalid("invalid email address");
   return value;
+}
+function httpsUrl(value: string, label: string): URL {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return invalid(`invalid ${label}`);
+  }
+  if (url.protocol !== "https:" || url.username || url.password)
+    return invalid(`${label} must use HTTPS without credentials`);
+  return url;
 }
 export function notificationId(value: unknown): string {
   if (typeof value !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value))
@@ -123,8 +134,10 @@ export class NotificationService {
     return this.deps.repository.listDeliveries(access);
   }
   async createChannel(access: ProjectAccess, body: Record<string, unknown>) {
-    const kind = body.kind;
-    if (kind !== "email" && kind !== "slack" && kind !== "webhook") return invalid("invalid channel type");
+    const kind = NOTIFICATION_KINDS.find((k) => k === body.kind);
+    if (!kind) return invalid(`invalid channel type; use one of ${NOTIFICATION_KINDS.join(", ")}`);
+    if (kind !== "slack_compatible" && (body.username !== undefined || body.iconUrl !== undefined))
+      return invalid("username and iconUrl apply only to slack_compatible connections");
     const destination = text(body, "destination", 2048);
     const secret: ChannelSecret = { destination };
     if (kind === "email") email(destination);
@@ -141,11 +154,17 @@ export class NotificationService {
         kind === "slack" &&
         (!["hooks.slack.com", "hooks.slack-gov.com"].includes(url.hostname) || !url.pathname.startsWith("/services/"))
       )
-        return invalid("use a Slack incoming webhook URL");
+        return invalid(
+          "slack connections accept only incoming webhook URLs from hooks.slack.com or hooks.slack-gov.com; use slack_compatible for Mattermost and other Slack-compatible chat tools",
+        );
       if (kind === "webhook") {
         secret.signingSecret = text(body, "signingSecret", 256);
         if (secret.signingSecret.length < 32)
           return invalid("webhook signing secret must contain at least 32 characters");
+      }
+      if (kind === "slack_compatible") {
+        if (body.username !== undefined) secret.username = text(body, "username", 80);
+        if (body.iconUrl !== undefined) secret.iconUrl = httpsUrl(text(body, "iconUrl", 2048), "icon URL").href;
       }
     }
     const channel: NotificationChannel = { id: randomUUID(), name: text(body, "name", 100), kind, enabled: true };

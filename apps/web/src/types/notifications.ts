@@ -1,3 +1,5 @@
+import type { ChannelKind } from "../constants/notifications";
+
 export interface EmailSettings {
   host: string;
   port: number;
@@ -16,7 +18,7 @@ export interface EmailConfiguration {
 export interface NotificationChannel {
   id: string;
   name: string;
-  kind: "email" | "slack" | "webhook";
+  kind: ChannelKind;
   enabled: boolean;
 }
 export interface ChannelInput {
@@ -24,6 +26,8 @@ export interface ChannelInput {
   kind: NotificationChannel["kind"];
   destination: string;
   signingSecret?: string;
+  username?: string;
+  iconUrl?: string;
 }
 export interface AlertRule {
   id: string;
