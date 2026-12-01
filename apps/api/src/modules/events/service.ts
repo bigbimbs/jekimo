@@ -42,8 +42,14 @@ export class EventService {
 
   async summary(access: ProjectAccess) {
     const { from, to } = this.window(undefined, undefined);
-    const activity = await this.deps.events.summarizeActivity(access.projectId, from, to);
-    return { from: from.toISOString(), to: to.toISOString(), activity };
+    const { activity, spans, databaseCalls } = await this.deps.events.summarizeActivity(access.projectId, from, to);
+    return {
+      from: from.toISOString(),
+      to: to.toISOString(),
+      activity,
+      span_count: spans,
+      database_call_count: databaseCalls,
+    };
   }
 
   async get(access: ProjectAccess, eventId: string) {

@@ -17,6 +17,7 @@
   "query": "Database call",
   "log": "Log",
   "event": "Custom event",
+  "span": "Request timing",
   "exception": "Exception",
   "queryResult": "{duration} ms · {status}",
   "ok": "Completed",
