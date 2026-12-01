@@ -87,6 +87,47 @@ describe("KeysSection", () => {
     expect(within(dialog).getByRole("textbox")).toHaveValue(SECRET);
   });
 
+  it("says when revoked and expired keys stopped working and when live keys will", async () => {
+    const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3600000).toISOString();
+    const rotatedThenRevoked: IngestionKey = {
+      ...KEY,
+      key_id: "K3REVOKED0001",
+      status: "revoked",
+      expires_at: hoursFromNow(21),
+      revoked_at: hoursFromNow(-2),
+    };
+    renderApp(<KeysSection projectId="prj_a" />, {
+      api: fakeApi({
+        listKeys: vi.fn().mockResolvedValue([
+          KEY,
+          { ...KEY, key_id: "K2ROTATING001", status: "rotating", expires_at: hoursFromNow(21) },
+          rotatedThenRevoked,
+          { ...KEY, key_id: "K4EXPIRED0001", status: "expired", expires_at: hoursFromNow(-48) },
+          {
+            ...KEY,
+            key_id: "K5REVOKED0002",
+            status: "revoked",
+            expires_at: hoursFromNow(-72),
+            revoked_at: hoursFromNow(-24),
+          },
+        ]),
+      }),
+    });
+    const stopsWorking = async (keyId: string) => {
+      const row = (await screen.findByText(keyId)).closest("tr");
+      if (!row) throw new Error(`no row for ${keyId}`);
+      return within(row).getAllByRole("cell")[4];
+    };
+
+    expect(await stopsWorking("K1OLDKEY00001")).toHaveTextContent(/^—$/);
+    expect(await stopsWorking("K2ROTATING001")).toHaveTextContent(/^in 21 hours$/);
+    const revoked = await stopsWorking("K3REVOKED0001");
+    expect(revoked).toHaveTextContent(/^Stopped 2 hours ago$/);
+    expect(revoked?.querySelector("time")).toHaveAttribute("datetime", rotatedThenRevoked.revoked_at);
+    expect(await stopsWorking("K4EXPIRED0001")).toHaveTextContent(/^Stopped 2 days ago$/);
+    expect(await stopsWorking("K5REVOKED0002")).toHaveTextContent(/^Stopped 3 days ago$/);
+  });
+
   it("explains the missing permission to a member without keys.manage", async () => {
     const listKeys = vi.fn();
     renderApp(<KeysSection projectId="prj_a" />, {

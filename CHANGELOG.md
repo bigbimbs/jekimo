@@ -104,4 +104,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SECURITY.md` now has a supported-versions table for `0.x` and states the policy from `1.0.0`: the latest minor, plus the previous minor for 90 days.
 - Dependabot groups GitHub Actions updates into one pull request.
 
+### Fixed
+
+- The ingestion keys table no longer shows a future "Stops working" time for a key that was rotated and then revoked. Revoked and expired keys now show when they stopped working; active and rotating keys still show when they will.
+
 [Unreleased]: https://github.com/bigbimbs/jekimo/commits/main
