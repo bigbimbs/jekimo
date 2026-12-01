@@ -63,7 +63,7 @@ The handle reports `installed`. Reinstalling with the same SDK client returns th
 
 ## Trace view and API
 
-Open **Traces**, enter a trace ID, and choose the last 24 hours or seven days. Or follow **View request trace** from a database call, log/custom-event detail, or an issue's latest event. Those links use a two-day receipt window centered on the selected record, so older retained requests remain discoverable.
+Open **Traces**, enter a trace ID, and choose the last 24 hours or seven days. Or follow **View request trace** from a database call, log/custom-event detail, or an issue's latest event. Those links use a two-day receipt window centered on the selected record, so older retained requests remain discoverable. The **Time window** select shows such a window as **Custom range** with its start and end, and **Find trace** keeps it until you choose a preset. **Last 24 hours** and **Last 7 days** search back from the moment you press **Find trace**.
 
 The page combines all event kinds and database calls, newest received first, with cursor pagination. Query durations and statuses are shown alongside messages, service, environment, and expandable record details. The waterfall shows recorded span timings and database calls in start-time order, with parent indentation, durations, offsets, failure labels and links to record details. Only loaded pages are included: load more records to expand it. Missing parents are labelled; malformed or redacted timing fields are omitted from the waterfall but remain in the record list. Sampling, redaction, retention, and delivery loss may remove records. A correlation-only scope with no captured events will not appear.
 

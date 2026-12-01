@@ -5,6 +5,7 @@
   "period": "Time window",
   "day": "Last 24 hours",
   "week": "Last 7 days",
+  "custom": "Custom range ({from} to {to})",
   "search": "Find trace",
   "view": "View request trace",
   "limits": "Recorded events only. Sampling, redaction, retention, and dropped events may leave gaps. The record list is newest received first.",
