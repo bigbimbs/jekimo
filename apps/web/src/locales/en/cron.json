@@ -17,6 +17,7 @@
   "next": "Next expected start",
   "lastSuccess": "Last successful run",
   "never": "Not yet",
+  "localTime": "Your local time: {time}",
   "paused": "Paused",
   "pause": "Pause",
   "resume": "Resume",
@@ -40,8 +41,7 @@
   },
   "started": "Started",
   "finished": "Finished",
-  "duration": "Duration",
-  "seconds": "{count, plural, one {# second} other {# seconds}}",
+  "duration": "Duration: {duration}",
   "view": "View runs and setup",
   "close": "Close details"
 }

@@ -21,6 +21,7 @@
     "rotate": "Rotate",
     "revoke": "Revoke",
     "rowActions": "Actions for key {keyId}",
+    "stopped": "Stopped {time}",
     "table": {
       "keyId": "Key ID",
       "name": "Name",

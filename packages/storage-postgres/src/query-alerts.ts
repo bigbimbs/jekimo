@@ -59,6 +59,7 @@ export async function scheduleQueryAlerts(
               projectId,
               eventId: observation.eventId,
               trigger: "slow_query",
+              ...(observation.environment !== undefined && { environment: observation.environment }),
             }),
           ],
         );

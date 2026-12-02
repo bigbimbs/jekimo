@@ -1,9 +1,11 @@
 import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
-import type { ChannelSecret, ClaimedNotification, NotificationPayload, SmtpSettings } from "@jekimo/storage-postgres";
+import type { ChannelSecret, ClaimedNotification, NotificationKind, SmtpSettings } from "@jekimo/storage-postgres";
 import ipaddr from "ipaddr.js";
 import nodemailer from "nodemailer";
+import { notificationHeadline, notificationText, notificationUrl, webhookBody } from "./notification-format.js";
+import type { OutgoingNotification } from "./types/notifications.js";
 
 export class DeliveryError extends Error {
   constructor(
@@ -22,21 +24,10 @@ export function publicAddress(address: string): boolean {
   }
 }
 
-export function webhookBody(kind: string, payload: NotificationPayload, id: string): string {
-  if (kind === "slack")
-    return JSON.stringify({
-      text: payload.subject,
-      blocks: [
-        { type: "section", text: { type: "plain_text", text: `${payload.subject}\n${payload.text}`.slice(0, 2900) } },
-      ],
-    });
-  return JSON.stringify({ id, ...payload });
-}
-
 export async function sendWebhook(
-  kind: string,
+  kind: NotificationKind,
   secret: ChannelSecret,
-  payload: NotificationPayload,
+  message: OutgoingNotification,
   id: string,
 ): Promise<void> {
   const url = new URL(secret.destination);
@@ -54,7 +45,7 @@ export async function sendWebhook(
       throw new DeliveryError("destination_blocked", true);
     const address = addresses[0];
     if (!address) throw new DeliveryError("dns_failed");
-    const body = webhookBody(kind, payload, id);
+    const body = webhookBody(kind, secret, message, id);
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const headers: Record<string, string | number> = {
       "content-type": "application/json",
@@ -103,7 +94,7 @@ export async function sendWebhook(
 export async function sendEmail(
   smtp: SmtpSettings,
   recipient: string,
-  payload: NotificationPayload,
+  message: OutgoingNotification,
   id: string,
 ): Promise<void> {
   if (!smtp.enabled) throw new DeliveryError("email_disabled", true);
@@ -127,8 +118,8 @@ export async function sendEmail(
       transport.sendMail({
         from: { name: smtp.fromName, address: smtp.from },
         to: { name: "", address: recipient },
-        subject: payload.subject,
-        text: payload.text,
+        subject: notificationHeadline(message),
+        text: notificationText(message),
         messageId: `<${id}@jekimo.local>`,
       }),
       new Promise<never>((_, reject) => {
@@ -154,15 +145,10 @@ export async function deliverNotification(
   smtp: SmtpSettings | null,
   publicUrl: string | null,
 ): Promise<void> {
-  const payload = { ...job.payload };
-  if (payload.projectId && payload.issueId && publicUrl)
-    payload.text += `\n\n${publicUrl}/projects/${encodeURIComponent(payload.projectId)}/issues/${encodeURIComponent(payload.issueId)}`;
-  if (payload.projectId && payload.monitorId && publicUrl)
-    payload.text += `\n\n${publicUrl}/projects/${encodeURIComponent(payload.projectId)}/cron`;
-  if (payload.projectId && payload.trigger === "slow_query" && publicUrl)
-    payload.text += `\n\n${publicUrl}/projects/${encodeURIComponent(payload.projectId)}/database`;
+  const url = notificationUrl(job.payload, publicUrl);
+  const message: OutgoingNotification = url ? { ...job.payload, url } : job.payload;
   if (job.kind === "email") {
     if (!smtp) throw new DeliveryError("email_not_configured", true);
-    await sendEmail(smtp, secret.destination, payload, job.id);
-  } else await sendWebhook(job.kind, secret, payload, job.id);
+    await sendEmail(smtp, secret.destination, message, job.id);
+  } else await sendWebhook(job.kind, secret, message, job.id);
 }

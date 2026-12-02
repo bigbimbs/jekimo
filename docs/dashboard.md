@@ -2,14 +2,14 @@
 
 Selecting a project opens `/projects/:id/dashboard`. The project root redirects there. The navigation keeps four views separate:
 
-- **Dashboard:** counts of stored records for the last 24 hours, split into exceptions, logs, and custom events; hourly activity; severity totals; and the five most recently seen unresolved issue groups. The counts come from the event store's summary query, not a loaded page or the ingestion counters. Refresh updates the time window. Empty activity is distinct from a failed request, which offers a retry.
+- **Dashboard:** counts of stored records for the last 24 hours, split into exceptions, logs, and custom events with their total; hourly activity; severity totals; separate **Request timings** and **Database calls** figures; and the five most recently seen unresolved issue groups. Request timings are recorded spans ([request tracing](request-tracing.md)) and open the Traces page; database calls are query measurements ([database monitoring](database-monitoring.md)) and open the Database page. Neither is part of Total records, the activity chart, or the severity totals, just as neither ever forms an issue. The counts come from the event store's summary query, not a loaded page or the ingestion counters. Refresh updates the time window. Empty activity is distinct from a failed request, which offers a retry; when only request timings or database calls arrived, the chart says so instead of suggesting ingestion setup.
 - **Issues** (`/projects/:id/issues`): records grouped by fingerprint for investigation and status management. Existing groups can include exceptions, logs, and custom events; the kind filter narrows them. Resolving an issue does not delete its records from the explorers or summary.
 - **Logs** (`/projects/:id/logs`): individual records with `kind=log`, newest receipt first.
-- **Events** (`/projects/:id/events`): individual custom application records with `kind=event`, newest receipt first. This view excludes logs and exceptions; exceptions remain available through their issue details.
+- **Events** (`/projects/:id/events`): individual custom application records with `kind=event`, newest receipt first. This view excludes logs and exceptions; exceptions remain available through their issue details. It also excludes request timings, which appear on Traces, and database calls, which appear on Database, so over the same 24 hours it lists what the dashboard counts as custom events.
 
 Logs and events support message-word search, exact environment matching, severity, and 1-hour, 24-hour, 7-day, or 30-day receipt windows. Filters stay in the URL. The selected window stays fixed while loading additional cursor pages; Refresh starts a new window. Click a message to open the record's detail path beneath its explorer, including timestamps, service, environment, release, context, attributes, and stored payload. Expired records show a not-found state. All requests use the API's project access check.
 
-Dashboard counts cover receipt time `[from, to)` and are grouped into UTC hours; first and last hours can be partial. The browser displays timestamps in its locale and timezone. Sampled, rejected, and expired records are not stored and do not contribute. Counts and issue metadata are separate reads, so the worker can update them at slightly different times.
+Dashboard counts cover receipt time `[from, to)` and are grouped into UTC hours; first and last hours can be partial. The browser displays timestamps in its locale and timezone, except on the Cron jobs page, which shows each monitor's times in that monitor's timezone and names the zone. Sampled, rejected, and expired records are not stored and do not contribute. Counts and issue metadata are separate reads, so the worker can update them at slightly different times.
 
 The selected theme also controls native dropdown menus and date inputs. Option backgrounds and text use the same light/dark palette as the rest of the dashboard.
 
@@ -28,11 +28,11 @@ The audit viewer uses actor/account emails, invitation recipient emails, cron mo
 
 ## Notifications
 
-Instance administrators configure SMTP at `/admin/email`. Project users with `settings.manage` configure email, Slack, and signed webhooks at `/projects/:projectId/integrations`, and basic issue alerts at `/projects/:projectId/alerts`. Both project pages include delivery history. See [notifications.md](notifications.md).
+Instance administrators configure SMTP at `/admin/email`. Project users with `settings.manage` configure email, Slack, Slack-compatible chat (such as Mattermost), and signed webhooks at `/projects/:projectId/integrations`, and basic issue alerts at `/projects/:projectId/alerts`. Both project pages include delivery history. See [notifications.md](notifications.md).
 
 ## Cron jobs
 
-`/projects/:projectId/cron` shows monitor health, next expected starts, last successes, and run history. Project settings managers can add monitors, select notification connections, and pause/resume monitoring. See [cron monitoring](cron-monitoring.md).
+`/projects/:projectId/cron` shows monitor health, next expected starts, last successes, and run history. Times are in the monitor's timezone, labelled with the zone; hover one for your local time. Project settings managers can add monitors, select notification connections, and pause/resume monitoring. See [cron monitoring](cron-monitoring.md).
 
 ## Database query monitoring
 

@@ -1,3 +1,4 @@
+import type { EventEnvelope } from "@jekimo/event-schema";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,12 +6,17 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ErrorState, PageHeader, PageLoader } from "../../components/states";
 import { Button } from "../../components/ui/button";
 import { Input, NativeSelect } from "../../components/ui/input";
-import { TRACE_ID_PATTERN } from "../../constants/tracing";
+import { CUSTOM_TRACE_PERIOD, SPAN_FINGERPRINT_PREFIX, TRACE_ID_PATTERN, TRACE_PERIODS } from "../../constants/tracing";
 import { useApi } from "../../lib/api-context";
 import { useFormat } from "../../lib/format";
 import { useProject } from "../projects/use-project";
 
 import { TraceWaterfall } from "./trace-waterfall";
+
+function recordType(event: EventEnvelope) {
+  if (event.database) return "query";
+  return event.fingerprint?.startsWith(SPAN_FINGERPRINT_PREFIX) ? "span" : event.kind;
+}
 
 export function TracePage() {
   const { t } = useTranslation("traces"),
@@ -28,6 +34,8 @@ export function TracePage() {
       Number.isFinite(requested) && requested < to && to - requested <= 7 * 86400000 ? requested : to - 86400000;
     return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
   }, [params]);
+  const span = Date.parse(window.to) - Date.parse(window.from);
+  const preset = TRACE_PERIODS.find((period) => period.hours * 3600000 === span);
   const records = useInfiniteQuery({
     queryKey: ["project", project.id, "trace", traceId, window],
     enabled: valid,
@@ -41,16 +49,20 @@ export function TracePage() {
     <div className="mx-auto grid max-w-6xl gap-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader title={t("title")} description={t("intro")} />
       <form
-        key={traceId}
+        key={`${traceId} ${window.from} ${window.to}`}
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
           const id = String(data.get("traceId")).trim();
           if (!TRACE_ID_PATTERN.test(id)) return;
+          const period = String(data.get("period"));
           const to = Date.now();
-          const from = to - Number(data.get("hours")) * 3600000;
-          const query = new URLSearchParams({ from: new Date(from).toISOString(), to: new Date(to).toISOString() });
+          const query = new URLSearchParams(
+            period === CUSTOM_TRACE_PERIOD
+              ? window
+              : { from: new Date(to - Number(period) * 3600000).toISOString(), to: new Date(to).toISOString() },
+          );
           navigate(`/projects/${encodeURIComponent(project.id)}/traces/${id}?${query}`);
         }}
       >
@@ -67,9 +79,21 @@ export function TracePage() {
         </label>
         <label htmlFor="trace-period" className="grid gap-1 text-sm">
           {t("period")}
-          <NativeSelect id="trace-period" name="hours" defaultValue="24">
-            <option value="24">{t("day")}</option>
-            <option value="168">{t("week")}</option>
+          <NativeSelect
+            id="trace-period"
+            name="period"
+            defaultValue={preset ? String(preset.hours) : CUSTOM_TRACE_PERIOD}
+          >
+            {!preset && (
+              <option value={CUSTOM_TRACE_PERIOD}>
+                {t("custom", { from: format.dateTime(window.from), to: format.dateTime(window.to) })}
+              </option>
+            )}
+            {TRACE_PERIODS.map((period) => (
+              <option key={period.hours} value={period.hours}>
+                {t(period.label)}
+              </option>
+            ))}
           </NativeSelect>
         </label>
         <Button type="submit">{t("search")}</Button>
@@ -98,7 +122,7 @@ export function TracePage() {
                   className="grid gap-2 rounded-lg border border-border p-4"
                 >
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <span>{t(event.database ? "query" : event.kind)}</span>
+                    <span>{t(recordType(event))}</span>
                     <span>{format.dateTime(received_at)}</span>
                     <span>{event.service}</span>
                     <span>{event.environment}</span>

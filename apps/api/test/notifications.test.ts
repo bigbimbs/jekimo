@@ -132,6 +132,63 @@ describe("notification API", () => {
       signingSecret: "s".repeat(32),
     });
   });
+  it("accepts Slack-compatible chat webhooks on any public HTTPS host and keeps the Slack type strict", async () => {
+    const url = "/api/v1/projects/project/notification-channels";
+    const create = (payload: Record<string, unknown>) => app.inject({ method: "POST", url, headers: admin, payload });
+    const chat = {
+      name: "Mattermost",
+      kind: "slack_compatible",
+      destination: "https://chat.example.test/hooks/abc123",
+    };
+    const slack = await create({ ...chat, kind: "slack" });
+    expect(slack.statusCode).toBe(400);
+    expect(slack.json().error.message).toContain("slack_compatible");
+    expect(slack.body).not.toContain("abc123");
+    for (const destination of [
+      "http://chat.example.test/hooks/abc123",
+      "https://chat.example.test:8443/hooks/abc123",
+      "https://user:pass@chat.example.test/hooks/abc123",
+      "https://chat.example.test/hooks/abc123#fragment",
+      "chat.example.test/hooks/abc123",
+    ])
+      expect((await create({ ...chat, destination })).statusCode, destination).toBe(400);
+    for (const [field, value] of [
+      ["username", ""],
+      ["username", "x".repeat(81)],
+      ["username", "Jekimo\nAdmin"],
+      ["iconUrl", "http://cdn.example.test/jekimo.png"],
+      ["iconUrl", "https://user:pass@cdn.example.test/jekimo.png"],
+      ["iconUrl", "not a url"],
+    ] as const)
+      expect((await create({ ...chat, [field]: value })).statusCode, `${field}=${value}`).toBe(400);
+    const identity = await create({ ...chat, kind: "webhook", signingSecret: "s".repeat(32), username: "Jekimo" });
+    expect(identity.json().error.message).toBe("username and iconUrl apply only to slack_compatible connections");
+    expect(repo.saveChannel).not.toHaveBeenCalled();
+
+    const plain = await create(chat);
+    expect(plain.statusCode, plain.body).toBe(201);
+    expect(plain.json().channel).toMatchObject({ name: "Mattermost", kind: "slack_compatible", enabled: true });
+    expect(plain.body).not.toContain("abc123");
+    const named = await create({ ...chat, username: "Jekimo staging", iconUrl: "https://cdn.example.test/jekimo.png" });
+    expect(named.statusCode, named.body).toBe(201);
+    const [first, second] = vi.mocked(repo.saveChannel).mock.calls;
+    expect(openNotification(first![2], KEY, first![1].id)).toEqual({ destination: chat.destination });
+    expect(openNotification(second![2], KEY, second![1].id)).toEqual({
+      destination: chat.destination,
+      username: "Jekimo staging",
+      iconUrl: "https://cdn.example.test/jekimo.png",
+    });
+  });
+  it("names the accepted channel types when the type is unknown", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/projects/project/notification-channels",
+      headers: admin,
+      payload: { name: "Chat", kind: "mattermost", destination: "https://chat.example.test/hooks/abc123" },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.message).toBe("invalid channel type; use one of email, slack, slack_compatible, webhook");
+  });
   it("rejects malformed rule ids and unsafe email inputs before storage", async () => {
     const res = await app.inject({
       method: "POST",

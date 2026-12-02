@@ -1,7 +1,7 @@
 import type { DatabaseQuery } from "@jekimo/event-schema";
+import type { NotificationKind } from "../constants/notifications.js";
 import type { Actor, ProjectAccess } from "./access.js";
 
-export type NotificationKind = "email" | "slack" | "webhook";
 export type AlertTrigger = "new_issue" | "regression" | "slow_query";
 export interface SmtpSettings {
   host: string;
@@ -22,6 +22,8 @@ export interface NotificationChannel {
 export interface ChannelSecret {
   destination: string;
   signingSecret?: string;
+  username?: string;
+  iconUrl?: string;
 }
 export interface AlertRule {
   thresholdMs?: number;
@@ -41,7 +43,15 @@ export interface NotificationPayload {
   monitorId?: string;
   eventId?: string;
   projectId?: string;
+  /** Filled in when the delivery is claimed, so it is the project's current name. */
+  projectName?: string;
   trigger?: AlertTrigger;
+  /** Issue alerts: the environments the issue has been seen in. */
+  environments?: string[];
+  /** Slow-query alerts: the environment of the call. */
+  environment?: string;
+  /** Issue alerts: the issue's latest severity. */
+  severity?: string;
 }
 export interface NotificationDelivery {
   id: string;

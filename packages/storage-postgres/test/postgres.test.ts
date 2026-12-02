@@ -78,11 +78,19 @@ describe.skipIf(!hasDatabase)("PostgreSQL storage", () => {
     await store.appendEvents("prj_summary", records);
     await store.appendEvents("prj_summary", records);
     await store.appendEvents("prj_summary_other", [makeEvent("prj_summary_other", "summary-other", from)]);
-    expect(await store.summarizeActivity("prj_summary", from, to)).toEqual([
-      { hour: new Date("2026-11-11T10:00:00Z"), kind: "log", severity: "info", count: 2 },
-      { hour: new Date("2026-11-11T11:00:00Z"), kind: "event", severity: "warning", count: 1 },
-    ]);
-    expect(await store.summarizeActivity("prj_summary_empty", from, to)).toEqual([]);
+    expect(await store.summarizeActivity("prj_summary", from, to)).toEqual({
+      activity: [
+        { hour: new Date("2026-11-11T10:00:00Z"), kind: "log", severity: "info", count: 2 },
+        { hour: new Date("2026-11-11T11:00:00Z"), kind: "event", severity: "warning", count: 1 },
+      ],
+      spans: 0,
+      databaseCalls: 0,
+    });
+    expect(await store.summarizeActivity("prj_summary_empty", from, to)).toEqual({
+      activity: [],
+      spans: 0,
+      databaseCalls: 0,
+    });
   });
 
   it("is idempotent on (project_id, event_id) across appends and received days", async () => {

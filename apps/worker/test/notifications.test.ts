@@ -1,7 +1,8 @@
 import type { ClaimedNotification, NotificationRepository } from "@jekimo/storage-postgres";
 import { sealNotification } from "@jekimo/storage-postgres";
 import { describe, expect, it, vi } from "vitest";
-import { DeliveryError, publicAddress, webhookBody } from "../src/notification-transport.js";
+import { webhookBody } from "../src/notification-format.js";
+import { DeliveryError, publicAddress } from "../src/notification-transport.js";
 import { deliverNextNotification } from "../src/notifications.js";
 
 describe("notification delivery", () => {
@@ -24,8 +25,14 @@ describe("notification delivery", () => {
   });
   it("uses plain text Slack blocks to avoid interpreting issue content as mentions", () => {
     expect(
-      JSON.parse(webhookBody("slack", { subject: "New issue", text: "<!channel> synthetic" }, "id")).blocks[0].text
-        .type,
+      JSON.parse(
+        webhookBody(
+          "slack",
+          { destination: "https://hooks.slack.com/services/demo" },
+          { subject: "New issue", text: "<!channel> synthetic" },
+          "id",
+        ),
+      ).blocks[0].text.type,
     ).toBe("plain_text");
   });
   it("delivers decrypted configuration only to the transport and persists safe failure codes", async () => {

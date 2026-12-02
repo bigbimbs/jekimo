@@ -5,11 +5,12 @@
 
 import { EVENT_KINDS, type EventEnvelope, SEVERITIES, type Severity, utcDay } from "@jekimo/event-schema";
 import { DEFAULT_STREAM_PAGE_SIZE, MAX_STREAM_PAGE_SIZE } from "./constants/event-store.js";
-import { MESSAGE_VECTOR } from "./constants/sql.js";
+import { IS_SPAN, MESSAGE_VECTOR } from "./constants/sql.js";
 import { summarizeDatabase } from "./database-queries.js";
 import { withTransaction } from "./pool.js";
 import type { DatabaseWindow } from "./types/database.js";
 import type {
+  ActivitySummary,
   AppendEvent,
   EventActivity,
   EventPage,
@@ -241,6 +242,7 @@ export class PostgresEventStore implements EventStore {
       );
     }
     if (query.database !== undefined) where += query.database ? " AND database IS NOT NULL" : " AND database IS NULL";
+    if (query.spans !== undefined) where += query.spans ? ` AND ${IS_SPAN}` : ` AND NOT (${IS_SPAN})`;
     if (query.traceId !== undefined) add(query.traceId, (n) => `context->>'trace_id' = ${n}`);
     if (query.environment !== undefined) add(query.environment, (n) => `environment = ${n}`);
     if (query.release !== undefined) add(query.release, (n) => `release = ${n}`);
@@ -274,15 +276,24 @@ export class PostgresEventStore implements EventStore {
     return summarizeDatabase(this.pool, projectId, query);
   }
 
-  async summarizeActivity(projectId: string, from: Date, to: Date): Promise<EventActivity[]> {
-    const { rows } = await this.pool.query<Omit<EventActivity, "count"> & { count: string }>(
-      `SELECT date_trunc('hour', received_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS hour,
-              kind, severity, count(*) AS count
+  async summarizeActivity(projectId: string, from: Date, to: Date): Promise<ActivitySummary> {
+    const { rows } = await this.pool.query<
+      Omit<EventActivity, "count"> & { bucket: "database" | "span" | "record"; count: string }
+    >(
+      `SELECT date_trunc('hour', received_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS hour, kind, severity,
+              CASE WHEN database IS NOT NULL THEN 'database' WHEN ${IS_SPAN} THEN 'span' ELSE 'record' END AS bucket,
+              count(*) AS count
        FROM events WHERE project_id = $1 AND received_at >= $2 AND received_at < $3
-       GROUP BY 1, kind, severity ORDER BY 1, kind, severity`,
+       GROUP BY 1, kind, severity, bucket ORDER BY 1, kind, severity`,
       [projectId, from.toISOString(), to.toISOString()],
     );
-    return rows.map((row) => ({ ...row, count: Number(row.count) }));
+    const summary: ActivitySummary = { activity: [], spans: 0, databaseCalls: 0 };
+    for (const { bucket, count, ...row } of rows) {
+      if (bucket === "database") summary.databaseCalls += Number(count);
+      else if (bucket === "span") summary.spans += Number(count);
+      else summary.activity.push({ ...row, count: Number(count) });
+    }
+    return summary;
   }
 
   // Keyset pages rather than a server-side cursor, so a slow download does not
@@ -324,7 +335,7 @@ export class PostgresEventStore implements EventStore {
 
   async summarizeFingerprints(projectId: string, fingerprints?: string[]): Promise<FingerprintSummary[]> {
     const params: unknown[] = [projectId];
-    let where = "project_id = $1 AND database IS NULL AND fingerprint NOT LIKE 'jekimo.span:%'";
+    let where = `project_id = $1 AND database IS NULL AND NOT (${IS_SPAN})`;
     if (fingerprints !== undefined) {
       if (fingerprints.length === 0) return [];
       params.push(fingerprints);

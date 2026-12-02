@@ -46,7 +46,7 @@ Open **Database** at `/projects/:projectId/database`. Select the last hour, 24 h
 
 The page shows recorded calls, failed calls, slow calls, average duration, and the 95th percentile. Slow calls have duration greater than or equal to the selected threshold. Operation groups are identified by name, database system, and operation, and ranked by total recorded duration. At most 100 groups and the latest 25 calls are displayed. Totals cover all matching records, including groups outside the top 100. Percentiles use linear interpolation, not an average of group percentiles.
 
-Metrics describe retained, recorded calls, not every call made against the database. Sampling, queue drops, lost delivery, retention, and the callback's scope affect these figures. They do not measure database CPU usage or isolate connection-pool wait time. Queries are stored alongside events for deduplication, retention, export, and project isolation, but are excluded from issue grouping and the Logs/Events lists. Raw event queries and NDJSON exports still include them unless explicitly filtered.
+Metrics describe retained, recorded calls, not every call made against the database. Sampling, queue drops, lost delivery, retention, and the callback's scope affect these figures. They do not measure database CPU usage or isolate connection-pool wait time. Queries are stored alongside events for deduplication, retention, export, and project isolation, but are excluded from issue grouping and the Logs/Events lists. The project dashboard counts them only in its **Database calls** figure, outside Total records, the activity chart, and the severity totals. Raw event queries and NDJSON exports still include them unless explicitly filtered.
 
 ## API
 
@@ -62,7 +62,7 @@ No additional database credentials are needed: reporting uses the project's exis
 
 ## Slow-query notifications
 
-Project administrators can create **A database call is slow** rules under **Alerts**, using an existing email, Slack, or webhook connection. Rules save an inclusive per-call threshold, optional exact environment/name filters, and a cooldown shared across matches. The Database page's exploration threshold does not modify these saved rules. See [notifications.md](notifications.md#slow-query-rules) for receipt windows, deduplication, and delivery behavior.
+Project administrators can create **A database call is slow** rules under **Alerts**, using an existing email, Slack, Slack-compatible chat, or webhook connection. Rules save an inclusive per-call threshold, optional exact environment/name filters, and a cooldown shared across matches. The Database page's exploration threshold does not modify these saved rules. See [notifications.md](notifications.md#slow-query-rules) for receipt windows, deduplication, and delivery behavior.
 
 ## Next capabilities
 
