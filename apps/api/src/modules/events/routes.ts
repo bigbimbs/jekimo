@@ -5,7 +5,7 @@ import { DEFAULT_EVENT_LIMIT, MAX_EVENT_LIMIT, MAX_SEARCH_CHARS } from "../../co
 import { TRACE_ID_PATTERN } from "../../constants/tracing.js";
 import { ApiError } from "../../errors.js";
 import { publicEvent } from "../../presenters.js";
-import { parseCursor, parseExact, parseLimit, parseList, parseTime } from "../../request.js";
+import { parseBoolean, parseCursor, parseExact, parseLimit, parseList, parseTime } from "../../request.js";
 import { projectAccessOf } from "../../session.js";
 import type { EventRouteOptions } from "../../types/index.js";
 
@@ -66,14 +66,15 @@ export async function eventRoutes(app: FastifyInstance, opts: EventRouteOptions)
       if (text !== undefined) service.assertSearchable(text);
       const limit = parseLimit(q.limit, DEFAULT_EVENT_LIMIT, MAX_EVENT_LIMIT);
       const cursor = parseCursor(q.cursor);
-      if (q.database !== undefined && q.database !== "true" && q.database !== "false")
-        throw new ApiError(400, "invalid_request", "database must be true or false");
+      const database = parseBoolean(q.database, "database");
+      const spans = parseBoolean(q.spans, "spans");
       const traceId = parseExact(q.trace_id, "trace_id", 32);
       if (traceId !== undefined && !TRACE_ID_PATTERN.test(traceId))
         throw new ApiError(400, "invalid_request", "trace_id must be 32 lowercase hexadecimal characters and nonzero");
       const query: EventQuery = {
         ...(traceId !== undefined && { traceId }),
-        ...(q.database !== undefined && { database: q.database === "true" }),
+        ...(database !== undefined && { database }),
+        ...(spans !== undefined && { spans }),
         ...window,
         limit,
         ...(severities && { severities }),

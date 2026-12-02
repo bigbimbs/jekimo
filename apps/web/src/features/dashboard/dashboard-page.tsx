@@ -5,8 +5,10 @@ import {
   BugIcon,
   CheckCircleIcon,
   DatabaseIcon,
+  LayersIcon,
   LogsIcon,
   RefreshCwIcon,
+  TimerIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -36,6 +38,8 @@ export function DashboardPage() {
   });
   const data = summary.data;
   const total = data?.activity.reduce((sum, row) => sum + row.count, 0) ?? 0;
+  const spans = data?.span_count ?? 0;
+  const databaseCalls = data?.database_call_count ?? 0;
   const countKind = (kind: string) =>
     data?.activity.filter((row) => row.kind === kind).reduce((sum, row) => sum + row.count, 0) ?? 0;
   const hours: { hour: string; count: number }[] = [];
@@ -52,7 +56,7 @@ export function DashboardPage() {
   }
   const max = Math.max(1, ...hours.map((hour) => hour.count));
   const cards = [
-    { label: t("total"), count: total, icon: DatabaseIcon },
+    { label: t("total"), count: total, icon: LayersIcon },
     {
       label: t("exception"),
       count: countKind("exception"),
@@ -61,6 +65,8 @@ export function DashboardPage() {
     },
     { label: t("log"), count: countKind("log"), icon: LogsIcon, to: `${base}/logs` },
     { label: t("event"), count: countKind("event"), icon: ActivityIcon, to: `${base}/events` },
+    { label: t("span"), count: spans, icon: TimerIcon, to: `${base}/traces` },
+    { label: t("query"), count: databaseCalls, icon: DatabaseIcon, to: `${base}/database` },
   ];
   return (
     <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -91,33 +97,38 @@ export function DashboardPage() {
         <ErrorState error={summary.error} onRetry={() => summary.refetch()} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {cards.map(({ label, count, icon: Icon, to }) => (
-              <Card key={label} className="relative p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                  <h2 className="text-xs font-medium">{label}</h2>
-                  <Icon className="size-4" aria-hidden="true" />
-                </div>
-                <p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">{format.number(count)}</p>
-                {to && (
-                  <Link
-                    to={to}
-                    aria-label={label}
-                    className="absolute inset-0 rounded-lg transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <ArrowUpRightIcon
-                      aria-hidden="true"
-                      className="absolute bottom-4 end-4 size-4 text-muted-foreground rtl:-rotate-90"
-                    />
-                  </Link>
-                )}
-              </Card>
-            ))}
+          <div className="grid gap-2">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              {cards.map(({ label, count, icon: Icon, to }) => (
+                <Card key={label} className="relative p-4 sm:p-5">
+                  <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                    <h2 className="text-xs font-medium">{label}</h2>
+                    <Icon className="size-4" aria-hidden="true" />
+                  </div>
+                  <p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">{format.number(count)}</p>
+                  {to && (
+                    <Link
+                      to={to}
+                      aria-label={label}
+                      className="absolute inset-0 rounded-lg transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <ArrowUpRightIcon
+                        aria-hidden="true"
+                        className="absolute bottom-4 end-4 size-4 text-muted-foreground rtl:-rotate-90"
+                      />
+                    </Link>
+                  )}
+                </Card>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("scope")}</p>
           </div>
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
             <Card>
               <CardHeader title={t("volume")} description={t("volumeDescription")} />
-              {total === 0 ? (
+              {total === 0 && spans + databaseCalls > 0 ? (
+                <EmptyState icon={<ActivityIcon />} title={t("noRecords")} body={t("noRecordsBody")} />
+              ) : total === 0 ? (
                 <EmptyState
                   icon={<ActivityIcon />}
                   title={t("noActivity")}

@@ -70,7 +70,10 @@ describe("Separate logs and events", () => {
     expect(screen.queryByText("Invoice queued")).not.toBeInTheDocument();
     await user.click(within(screen.getByRole("navigation")).getByRole("link", { name: "Events" }));
     expect(await screen.findByText("No events found")).toBeInTheDocument();
-    expect(listEvents).toHaveBeenLastCalledWith("prj_a", expect.objectContaining({ kind: "event" }));
+    expect(listEvents).toHaveBeenLastCalledWith(
+      "prj_a",
+      expect.objectContaining({ kind: "event", database: false, spans: false }),
+    );
     expect(listEvents.mock.lastCall?.[1]).not.toHaveProperty("cursor");
     expect(listEvents.mock.lastCall?.[1]).not.toHaveProperty("q");
   });
