@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Outlet } from "react-router";
 import { expect, it, vi } from "vitest";
+import { formatDateTime } from "../../lib/format";
 import { fakeApi, project, renderApp } from "../../test/render";
 import { TraceLink } from "./trace-link";
 import { TracePage } from "./trace-page";
@@ -11,7 +12,10 @@ const routes = [
   {
     path: "/",
     element: <Outlet context={{ project: project("one") }} />,
-    children: [{ path: "traces/:traceId", element: <TracePage /> }],
+    children: [
+      { path: "traces/:traceId", element: <TracePage /> },
+      { path: "projects/:projectId/traces/:traceId", element: <TracePage /> },
+    ],
   },
 ];
 const record = {
@@ -50,6 +54,62 @@ it("shows correlated queries and paginates without changing the trace or window"
   await userEvent.setup().click(screen.getByRole("button", { name: "Load more records" }));
   await screen.findByText("invoice complete");
   expect(listEvents).toHaveBeenLastCalledWith("one", { ...first, cursor: "next" });
+});
+it("keeps a record link's centred window as a custom range until a preset is chosen", async () => {
+  const from = "2026-11-16T12:00:00.000Z";
+  const to = "2026-11-18T12:00:00.000Z";
+  const listEvents = vi.fn().mockResolvedValue({ events: [record] });
+  const { router } = renderApp(routes, {
+    path: `/projects/one/traces/${traceId}?from=${from}&to=${to}`,
+    api: fakeApi({ listEvents }),
+  });
+  await screen.findByText("invoices.list");
+  const custom = `Custom range (${formatDateTime("en", from)} to ${formatDateTime("en", to)})`;
+  expect(screen.getByLabelText("Time window")).toHaveDisplayValue(custom);
+  expect(listEvents).toHaveBeenLastCalledWith("one", expect.objectContaining({ from, to }));
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Find trace" }));
+  expect(new URLSearchParams(router.state.location.search).get("from")).toBe(from);
+  expect(new URLSearchParams(router.state.location.search).get("to")).toBe(to);
+  expect(screen.getByLabelText("Time window")).toHaveDisplayValue(custom);
+
+  await user.selectOptions(screen.getByLabelText("Time window"), "Last 7 days");
+  await user.click(screen.getByRole("button", { name: "Find trace" }));
+  const search = new URLSearchParams(router.state.location.search);
+  const searchedTo = Date.parse(search.get("to") ?? "");
+  expect(searchedTo - Date.parse(search.get("from") ?? "")).toBe(7 * 86400000);
+  expect(Date.now() - searchedTo).toBeLessThan(60000);
+  expect(screen.getByLabelText("Time window")).toHaveDisplayValue("Last 7 days");
+  expect(screen.queryByRole("option", { name: /Custom range/ })).not.toBeInTheDocument();
+});
+it.each([
+  ["Last 24 hours", 24],
+  ["Last 7 days", 168],
+])("selects %s when the URL window matches it, and searches it from now when submitted", async (label, hours) => {
+  const to = new Date(Date.now() - 3 * 86400000);
+  const from = new Date(to.getTime() - hours * 3600000);
+  const { router } = renderApp(routes, {
+    path: `/projects/one/traces/${traceId}?from=${from.toISOString()}&to=${to.toISOString()}`,
+    api: fakeApi({ listEvents: vi.fn().mockResolvedValue({ events: [record] }) }),
+  });
+  await screen.findByText("invoices.list");
+  expect(screen.getByLabelText("Time window")).toHaveDisplayValue(label);
+  expect(screen.queryByRole("option", { name: /Custom range/ })).not.toBeInTheDocument();
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "Find trace" }));
+  const search = new URLSearchParams(router.state.location.search);
+  const searchedTo = Date.parse(search.get("to") ?? "");
+  expect(searchedTo - Date.parse(search.get("from") ?? "")).toBe(hours * 3600000);
+  expect(Date.now() - searchedTo).toBeLessThan(60000);
+});
+it("selects the last 24 hours when the URL has no window", async () => {
+  renderApp(routes, {
+    path: `/traces/${traceId}`,
+    api: fakeApi({ listEvents: vi.fn().mockResolvedValue({ events: [record] }) }),
+  });
+  await screen.findByText("invoices.list");
+  expect(screen.getByLabelText("Time window")).toHaveDisplayValue("Last 24 hours");
 });
 it("labels timing spans apart from custom events", async () => {
   const span = {

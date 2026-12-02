@@ -25,7 +25,7 @@ See [Dashboard navigation and counts](../../docs/dashboard.md) for the distincti
 | `/projects/:id/issues` | Issues, newest last seen first, filtered by status, kind, severity, and last seen, with "Load more" pages. Filters are kept in the address. |
 | `/projects/:id/issues/:issue_id` | Message, exception type and value, stack trace (app frames highlighted, library frames can be hidden), context, attributes, release, environment, first and last seen, and the latest event. |
 | `/projects/:id/members` | Project members, account status, roles, and join dates; add existing users by email, change roles, and confirm removals. |
-| `/projects/:id/settings` | Project settings and ingestion keys by `key_id`. |
+| `/projects/:id/settings` | Project settings and ingestion keys by `key_id`, with each key's status and when it stops working. Revoked and expired keys show when they stopped; revocation takes effect at once, even during a rotation grace period. |
 
 The link pages read the token from the fragment and remove it from the address bar and history before anything else.
 

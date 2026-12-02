@@ -9,7 +9,7 @@ Selecting a project opens `/projects/:id/dashboard`. The project root redirects 
 
 Logs and events support message-word search, exact environment matching, severity, and 1-hour, 24-hour, 7-day, or 30-day receipt windows. Filters stay in the URL. The selected window stays fixed while loading additional cursor pages; Refresh starts a new window. Click a message to open the record's detail path beneath its explorer, including timestamps, service, environment, release, context, attributes, and stored payload. Expired records show a not-found state. All requests use the API's project access check.
 
-Dashboard counts cover receipt time `[from, to)` and are grouped into UTC hours; first and last hours can be partial. The browser displays timestamps in its locale and timezone. Sampled, rejected, and expired records are not stored and do not contribute. Counts and issue metadata are separate reads, so the worker can update them at slightly different times.
+Dashboard counts cover receipt time `[from, to)` and are grouped into UTC hours; first and last hours can be partial. The browser displays timestamps in its locale and timezone, except on the Cron jobs page, which shows each monitor's times in that monitor's timezone and names the zone. Sampled, rejected, and expired records are not stored and do not contribute. Counts and issue metadata are separate reads, so the worker can update them at slightly different times.
 
 The selected theme also controls native dropdown menus and date inputs. Option backgrounds and text use the same light/dark palette as the rest of the dashboard.
 
@@ -32,7 +32,7 @@ Instance administrators configure SMTP at `/admin/email`. Project users with `se
 
 ## Cron jobs
 
-`/projects/:projectId/cron` shows monitor health, next expected starts, last successes, and run history. Project settings managers can add monitors, select notification connections, and pause/resume monitoring. See [cron monitoring](cron-monitoring.md).
+`/projects/:projectId/cron` shows monitor health, next expected starts, last successes, and run history. Times are in the monitor's timezone, labelled with the zone; hover one for your local time. Project settings managers can add monitors, select notification connections, and pause/resume monitoring. See [cron monitoring](cron-monitoring.md).
 
 ## Database query monitoring
 

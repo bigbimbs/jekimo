@@ -24,6 +24,14 @@ const STATUS_STYLE: Record<KeyStatus, { dot: string; tint: string }> = {
 
 type Pending = { action: "rotate" | "revoke"; key: IngestionKey } | null;
 
+/** Revocation is immediate (docs/ingestion-protocol.md, "Authentication"), so a rotation grace expiry still ahead is moot. */
+function stoppedAt(key: IngestionKey): string | null {
+  if (key.status === "expired") return key.expires_at;
+  if (!key.revoked_at) return null;
+  if (key.expires_at && Date.parse(key.expires_at) < Date.parse(key.revoked_at)) return key.expires_at;
+  return key.revoked_at;
+}
+
 export function KeysSection({ projectId }: { projectId: string }) {
   const { t } = useTranslation("settings");
   const api = useApi();
@@ -100,6 +108,7 @@ export function KeysSection({ projectId }: { projectId: string }) {
         <tbody>
           {keys.data.map((key) => {
             const live = key.status === "active" || key.status === "rotating";
+            const endsAt = live ? key.expires_at : stoppedAt(key);
             return (
               <TableRow key={key.key_id} className={cn("hover:bg-sidebar", !live && "text-muted-foreground")}>
                 <TableCell className="whitespace-nowrap py-2.5 font-mono text-xs font-medium">{key.key_id}</TableCell>
@@ -117,9 +126,9 @@ export function KeysSection({ projectId }: { projectId: string }) {
                   </time>
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-[0.8125rem] text-muted-foreground">
-                  {key.expires_at ? (
-                    <time dateTime={key.expires_at} title={format.dateTime(key.expires_at)}>
-                      {format.relative(key.expires_at)}
+                  {endsAt ? (
+                    <time dateTime={endsAt} title={format.dateTime(endsAt)}>
+                      {live ? format.relative(endsAt) : t("keys.stopped", { time: format.relative(endsAt) })}
                     </time>
                   ) : (
                     "—"
