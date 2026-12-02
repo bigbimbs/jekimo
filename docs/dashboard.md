@@ -28,7 +28,7 @@ The audit viewer uses actor/account emails, invitation recipient emails, readabl
 
 ## Notifications
 
-Instance administrators configure SMTP at `/admin/email`. Project users with `settings.manage` configure email, Slack, and signed webhooks at `/projects/:projectId/integrations`, and basic issue alerts at `/projects/:projectId/alerts`. Both project pages include delivery history. See [notifications.md](notifications.md).
+Instance administrators configure SMTP at `/admin/email`. Project users with `settings.manage` configure email, Slack, Slack-compatible chat (such as Mattermost), and signed webhooks at `/projects/:projectId/integrations`, and basic issue alerts at `/projects/:projectId/alerts`. Both project pages include delivery history. See [notifications.md](notifications.md).
 
 ## Cron jobs
 

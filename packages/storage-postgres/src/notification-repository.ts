@@ -223,7 +223,13 @@ export class PostgresNotificationRepository implements NotificationRepository {
         trigger: "new_issue" | "regression";
         title: string;
         created_at: Date;
-      }>("SELECT * FROM notification_signals ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED");
+        severity: string | null;
+        environments: string[] | null;
+      }>(
+        `SELECT s.*, i.last_severity AS severity, i.environments FROM notification_signals s
+        LEFT JOIN issues i ON i.project_id = s.project_id AND i.id = s.issue_id
+        ORDER BY s.id LIMIT 100 FOR UPDATE OF s SKIP LOCKED`,
+      );
       let queued = 0;
       for (const s of signals.rows) {
         const rules = await db.query<{
@@ -263,6 +269,8 @@ export class PostgresNotificationRepository implements NotificationRepository {
                 issueId: s.issue_id,
                 projectId: s.project_id,
                 trigger: s.trigger,
+                ...(s.severity ? { severity: s.severity } : {}),
+                ...(s.environments?.length ? { environments: s.environments } : {}),
               }),
             ],
           );
@@ -286,11 +294,13 @@ export class PostgresNotificationRepository implements NotificationRepository {
         encrypted: string | null;
         channel_id: string | null;
         payload: NotificationPayload;
+        project_name: string | null;
       }>(
         `UPDATE notification_deliveries SET status = 'sending', attempts = attempts + 1,
         lease = $1, available_at = now() + interval '2 minutes' WHERE id = (
         SELECT id FROM notification_deliveries WHERE status IN ('queued','retrying','sending') AND available_at <= now()
-        ORDER BY available_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, attempts, kind, encrypted, channel_id, payload`,
+        ORDER BY available_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, attempts, kind, encrypted, channel_id, payload,
+        (SELECT name FROM projects WHERE projects.id = notification_deliveries.project_id) AS project_name`,
         [lease],
       );
       const row = result.rows[0];
@@ -319,7 +329,7 @@ export class PostgresNotificationRepository implements NotificationRepository {
         attempts: row.attempts,
         kind: row.kind,
         secret: `${row.channel_id ?? "email-test"}:${secret}`,
-        payload: row.payload,
+        payload: row.project_name ? { ...row.payload, projectName: row.project_name } : row.payload,
       };
     });
   }

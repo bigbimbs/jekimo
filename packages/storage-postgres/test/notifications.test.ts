@@ -135,6 +135,58 @@ describe.skipIf(!hasDatabase)("notification storage", () => {
     expect(await repo.claim()).toBeNull();
     expect((await repo.listDeliveries(access))[0]?.error).toBe("channel_disabled");
   });
+  it("stores Slack-compatible connections and adds the project, environments and severity to alerts", async () => {
+    const chatId = randomUUID();
+    await repo.saveChannel(
+      access,
+      { id: chatId, name: "Mattermost", kind: "slack_compatible", enabled: true },
+      sealNotification({ destination: "https://chat.example.test/hooks/synthetic" }, key, chatId),
+    );
+    expect(await repo.listChannels(access)).toContainEqual({
+      id: chatId,
+      name: "Mattermost",
+      kind: "slack_compatible",
+      enabled: true,
+    });
+    await repo.saveRule(access, {
+      id: randomUUID(),
+      name: "Chat errors",
+      channelId: chatId,
+      trigger: "new_issue",
+      cooldownMinutes: 15,
+      enabled: true,
+    });
+    await meta.upsertIssues("one", [{ ...summary(), lastSeverity: "fatal", environments: ["production"] }]);
+    expect(await repo.scheduleAlerts()).toBe(1);
+    const alert = (await repo.claim())!;
+    expect(alert.kind).toBe("slack_compatible");
+    expect(alert.payload).toEqual({
+      subject: "New issue",
+      text: "Synthetic failure",
+      issueId: expect.any(String),
+      projectId: "one",
+      projectName: "One",
+      trigger: "new_issue",
+      severity: "fatal",
+      environments: ["production"],
+    });
+    await repo.finish(alert, null);
+    expect(await repo.enqueueTest(access, channelId)).toBe(true);
+    expect((await repo.claim())!.payload).toEqual({
+      subject: "Jekimo test notification",
+      text: "Your project notification channel is connected.",
+      projectName: "One",
+    });
+  });
+  it("rejects unknown connection types in the database", async () => {
+    const id = randomUUID();
+    await expect(
+      db.pool.query(
+        "INSERT INTO notification_channels(id, project_id, name, kind, encrypted) VALUES ($1, 'one', 'Chat', 'chat', 'x')",
+        [id],
+      ),
+    ).rejects.toThrow(/notification_channels_kind_check/);
+  });
   it("rate limits concurrent test requests and does not persist secrets in audit details", async () => {
     expect(
       (await Promise.all([repo.enqueueTest(access, channelId), repo.enqueueTest(access, channelId)])).filter(Boolean),

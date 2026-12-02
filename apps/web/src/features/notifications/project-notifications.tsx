@@ -5,6 +5,7 @@ import { EmptyState, ErrorState, PageHeader, PageLoader } from "../../components
 import { Alert } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { Input, NativeSelect } from "../../components/ui/input";
+import { CHANNEL_KINDS, CHANNEL_URL_PATTERNS } from "../../constants/notifications";
 import { useApi } from "../../lib/api-context";
 import type { AlertRule, NotificationChannel } from "../../types/notifications";
 import { useProjectPermissions } from "../projects/permissions";
@@ -106,12 +107,16 @@ function ProjectContent({ projectId, page }: { projectId: string; page: "alerts"
               event.preventDefault();
               const form = event.currentTarget;
               const data = new FormData(form);
+              const username = String(data.get("username") ?? "").trim();
+              const iconUrl = String(data.get("iconUrl") ?? "").trim();
               void run(async () => {
                 await api.createNotificationChannel(projectId, {
                   name: String(data.get("name")),
                   kind,
                   destination: String(data.get("destination")),
                   ...(kind === "webhook" ? { signingSecret: String(data.get("signingSecret")) } : {}),
+                  ...(kind === "slack_compatible" && username ? { username } : {}),
+                  ...(kind === "slack_compatible" && iconUrl ? { iconUrl } : {}),
                 });
                 form.reset();
               }, t("saved"));
@@ -125,16 +130,20 @@ function ProjectContent({ projectId, page }: { projectId: string; page: "alerts"
               {t("kind")}
               <NativeSelect
                 id="project-notifications-field-2"
+                aria-describedby="project-notifications-kind-hint"
                 value={kind}
                 onChange={(e) => setKind(e.target.value as NotificationChannel["kind"])}
               >
-                {(["email", "slack", "webhook"] as const).map((k) => (
+                {CHANNEL_KINDS.map((k) => (
                   <option key={k} value={k}>
                     {t(k)}
                   </option>
                 ))}
               </NativeSelect>
             </label>
+            <p id="project-notifications-kind-hint" className="-mt-2 text-xs text-muted-foreground">
+              {t(`kindHint.${kind}`)}
+            </p>
             <label htmlFor="project-notifications-field-3" className="grid gap-1 text-sm">
               {t(kind === "email" ? "destinationEmail" : "destinationWebhook")}
               <Input
@@ -145,8 +154,36 @@ function ProjectContent({ projectId, page }: { projectId: string; page: "alerts"
                 name="destination"
                 required
                 maxLength={2048}
+                {...(kind !== "email" && { pattern: CHANNEL_URL_PATTERNS[kind], title: t(`kindHint.${kind}`) })}
               />
             </label>
+            {kind === "slack_compatible" && (
+              <>
+                <label htmlFor="project-notifications-chat-username" className="grid gap-1 text-sm">
+                  {t("chatUsername")}
+                  <Input
+                    id="project-notifications-chat-username"
+                    name="username"
+                    maxLength={80}
+                    placeholder={t("chatUsernamePlaceholder")}
+                    autoComplete="off"
+                  />
+                </label>
+                <label htmlFor="project-notifications-chat-icon" className="grid gap-1 text-sm">
+                  {t("chatIconUrl")}
+                  <Input
+                    id="project-notifications-chat-icon"
+                    name="iconUrl"
+                    type="url"
+                    maxLength={2048}
+                    pattern={CHANNEL_URL_PATTERNS.slack_compatible}
+                    placeholder="https://"
+                    autoComplete="off"
+                  />
+                </label>
+                <p className="-mt-2 text-xs text-muted-foreground">{t("chatIdentityHint")}</p>
+              </>
+            )}
             {kind === "webhook" && (
               <label htmlFor="project-notifications-field-4" className="grid gap-1 text-sm">
                 {t("signingSecret")}

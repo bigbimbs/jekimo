@@ -1,6 +1,6 @@
 # Notifications and basic issue alerts
 
-Implemented: cron monitor failure/recovery notifications (see [cron monitoring](cron-monitoring.md)), SMTP settings, project email/Slack/webhook connections, new-error, regression, and slow-query rules, queued tests, and delivery history. This is the first notification milestone. Error-count thresholds, environment/service filters, maintenance windows, issue recovery notifications, on-call escalation, and automatic invitation/reset email delivery remain planned. Existing invitation and password-reset links are still shared manually.
+Implemented: cron monitor failure/recovery notifications (see [cron monitoring](cron-monitoring.md)), SMTP settings, project email, Slack, Slack-compatible chat (for example Mattermost), and webhook connections, new-error, regression, and slow-query rules, queued tests, and delivery history. This is the first notification milestone. Error-count thresholds, environment/service filters, maintenance windows, issue recovery notifications, on-call escalation, and automatic invitation/reset email delivery remain planned. Existing invitation and password-reset links are still shared manually.
 
 ## Configure the instance
 
@@ -17,8 +17,20 @@ Users with the existing `settings.manage` permission can use **Integrations** (`
 Connections support:
 
 - **Email:** one recipient address per connection, using the instance SMTP configuration.
-- **Slack:** an incoming webhook from `hooks.slack.com` or `hooks.slack-gov.com`. The full URL is a credential and is encrypted, never returned after creation.
+- **Slack:** an incoming webhook from `hooks.slack.com` or `hooks.slack-gov.com` with a `/services/` path. The full URL is a credential and is encrypted, never returned after creation.
+- **Slack-compatible chat:** an incoming webhook from a chat tool that accepts Slack-style webhooks, such as Mattermost or Rocket.Chat, on any public HTTPS host. The whole alert is sent as plain message text (see [Message format](#message-format)). An optional display name (1–80 characters, default `Jekimo`) and HTTPS icon URL set the sender's name and picture where the tool allows integrations to override them. The URL is a credential: it is encrypted with the display name and icon, and none of them is returned after creation. Apply migration `0016_slack_compatible_channels.sql` and update the API and worker together before adding one.
 - **Webhook:** a public HTTPS URL on port 443 and a signing secret of at least 32 characters, supplied by the operator. Keep the secret in the receiving service too; Jekimo never displays it again.
+
+Every HTTPS connection type requires port 443 and rejects URLs with credentials or fragments. At delivery, the worker refuses destinations whose DNS answers include a private, loopback, link-local, or reserved address, so a chat server reachable only on a private network cannot receive alerts; delivery history then shows "Destination address is not allowed".
+
+### Connect Mattermost
+
+1. In Mattermost, open **Integrations → Incoming Webhooks → Add Incoming Webhook**, choose the channel, and save. Copy the URL, for example `https://chat.example.com/hooks/<generated key>`.
+2. In Jekimo, open **Integrations**, choose **Slack-compatible chat**, paste the URL, and optionally set a display name and icon URL.
+3. Select **Send test**, then check the channel and the delivery history.
+4. To post as "Jekimo" with your icon instead of the webhook owner, a Mattermost system admin enables **Enable integrations to override usernames** and **Enable integrations to override profile picture icons** under **System Console → Integrations → Integration Management**. Without them, Mattermost shows the post as the webhook owner and ignores both fields.
+
+Other tools that accept Slack-style incoming webhooks work the same way. Tools that do not support name or icon overrides ignore those fields. Keep the **Slack** type for Slack itself: it keeps the Slack host check and uses Slack message blocks.
 
 Add a replacement connection and move rules through the API (or create replacement rules in the dashboard) when rotating destinations or credentials; disable the old connection. Disabled connections cancel pending sends when claimed. Disabling a rule stops future scheduling, while already queued deliveries remain eligible unless their connection is disabled. A delivery already in flight may finish.
 
@@ -36,7 +48,36 @@ After the event store append, the worker evaluates canonical stored measurements
 
 Messages contain the operation name, measured duration, threshold, and a Database-page link when the worker has a public URL. They exclude SQL, parameters, result rows, and exception messages. Query alerts do not create error issues or automatic recovery notifications.
 
-Messages include a short issue title and, when the worker has a public URL, an issue link. They do not include full event payloads, stack traces, or user attributes. Treat issue titles as project data and connect only destinations authorized to receive it. Connection and rule changes use the existing project-settings audit action; SMTP changes use the instance-settings action. Audit details exclude credentials and recipient addresses.
+Messages include a short issue title, the project name, the environments the issue has been seen in, its latest severity, and, when the worker has a public URL, an issue link. They do not include full event payloads, stack traces, or user attributes. Treat issue titles, project names, and environment names as project data and connect only destinations authorized to receive it. Connection and rule changes use the existing project-settings audit action; SMTP changes use the instance-settings action. Audit details exclude credentials and recipient addresses.
+
+## Message format
+
+Every alert has a subject, a short text, and the project's current name. Where they are known, alerts also carry the environment and severity, and, when the worker has `JEKIMO_PUBLIC_URL`, a dashboard link:
+
+| Alert | Subject | Text | Environment | Severity | Link |
+| --- | --- | --- | --- | --- | --- |
+| New error issue | New issue | Issue title | Environments the issue has been seen in | Latest severity | The issue |
+| Regression | Issue occurred again | Issue title | Environments the issue has been seen in | Latest severity | The issue |
+| Slow query | Slow database query | Operation, duration, and threshold | The call's environment, if recorded | — | Database page |
+| Cron failure | Cron monitor needs attention | Monitor name and reason | — | — | Cron page |
+| Cron recovery | Cron monitor recovered | Monitor name and a recovery note | — | — | Cron page |
+| Connection test | Jekimo test notification | Confirmation | — | — | — |
+
+The headline combines them, for example `New issue in Billing API (production, error)`. More than three environments are shortened to the first three and a count, such as `(development, preview, production +2, error)`.
+
+- **Email:** the headline is the subject; the body is the text followed by the link.
+- **Slack:** the headline is the notification text, and a plain-text section block holds the headline, text, and link.
+- **Slack-compatible chat:** the request body is `text` with the headline, text, and link on separate lines, `username` (the connection's display name, or `Jekimo`), and `icon_url` when the connection has an icon. There are no blocks or attachments, because many Slack-compatible tools display only `text`. For example:
+
+  ```json
+  {
+    "text": "New issue in Billing API (production, error)\nTypeError: Cannot read properties of undefined\nhttps://jekimo.example.com/projects/billing/issues/0b6c2a8e-7f0e-4c4b-9a55-0d1f2e3a4b5c",
+    "username": "Jekimo"
+  }
+  ```
+
+  Chat tools render `text` as Markdown with mentions. So that issue titles, operation names, project and monitor names, and environment names cannot notify `@channel`, `@all`, or `@here`, send `<!here>`-style commands, or turn into disguised `[label](url)` links or images, Jekimo inserts an invisible zero-width space after every `@`, `<`, and `]` in the headline and text. The message reads the same, but copied text contains those characters. Text longer than 4,000 characters is truncated before the link.
+- **Webhook:** the signed JSON described below.
 
 ## Delivery and failure behavior
 
@@ -50,7 +91,24 @@ Up to 1,000 alert deliveries per project can be pending; overflow is recorded as
 
 ## Webhook verification
 
-The request body is JSON containing `id`, `subject`, `text`, and, for issue alerts, `projectId`, `issueId`, and `trigger`. Slow-query alerts include `projectId`, `eventId`, and `trigger: slow_query`. Requests include:
+The request body is JSON containing `id`, `subject`, `text` (followed by a blank line and the link when there is one), `projectName` for project deliveries, and `url` when the worker has a public URL. Issue alerts add `projectId`, `issueId`, `trigger`, `severity`, and `environments` (an array). Slow-query alerts add `projectId`, `eventId`, `trigger: slow_query`, and `environment` when the call recorded one. Cron alerts add `projectId` and `monitorId`. Fields are omitted when unknown; ignore fields you do not use, as later releases may add more. Example issue alert:
+
+```json
+{
+  "id": "6f1c1f7e-2d7a-4a5e-8d0b-3c9e1a2b4c5d",
+  "subject": "New issue",
+  "text": "TypeError: Cannot read properties of undefined\n\nhttps://jekimo.example.com/projects/billing/issues/0b6c2a8e-7f0e-4c4b-9a55-0d1f2e3a4b5c",
+  "issueId": "0b6c2a8e-7f0e-4c4b-9a55-0d1f2e3a4b5c",
+  "projectId": "billing",
+  "projectName": "Billing API",
+  "trigger": "new_issue",
+  "severity": "error",
+  "environments": ["production"],
+  "url": "https://jekimo.example.com/projects/billing/issues/0b6c2a8e-7f0e-4c4b-9a55-0d1f2e3a4b5c"
+}
+```
+
+Requests include:
 
 - `X-Jekimo-Delivery-Id`: stable across retries.
 - `X-Jekimo-Timestamp`: Unix seconds for this attempt.
@@ -74,4 +132,4 @@ All routes use dashboard sessions and CSRF protection for writes, and return `Ca
 | `PUT /api/v1/projects/:id/alert-rules/:rule` | `settings.manage` |
 | `GET /api/v1/projects/:id/notification-deliveries` | `settings.manage` |
 
-SMTP writes use `host`, `port`, `security` (`tls` or `starttls`), `username`, optional `password`, `from`, `fromName`, and `enabled`. Tests use `recipient`. Connection creation uses `name`, `kind` (`email`, `slack`, `webhook`), `destination`, and `signingSecret` for generic webhooks. Rule creation/update uses `name`, `channelId`, `trigger` (`new_issue`, `regression`, or `slow_query`), `cooldownMinutes`, and `enabled`. Slow-query rules additionally require `thresholdMs` and accept optional `environment` and `queryName` strings of 1–128 characters. Omit empty filters. Query-specific fields are rejected for issue rules. Updates replace the rule configuration; omitted filters are cleared.
+SMTP writes use `host`, `port`, `security` (`tls` or `starttls`), `username`, optional `password`, `from`, `fromName`, and `enabled`. Tests use `recipient`. Connection creation uses `name`, `kind` (`email`, `slack`, `slack_compatible`, `webhook`), `destination`, and `signingSecret` for generic webhooks. `slack_compatible` connections also accept optional `username` (1–80 characters) and `iconUrl` (an HTTPS URL without credentials); other types reject them. A `slack` connection with a URL outside `hooks.slack.com` or `hooks.slack-gov.com` is rejected with a message pointing to `slack_compatible`. Rule creation/update uses `name`, `channelId`, `trigger` (`new_issue`, `regression`, or `slow_query`), `cooldownMinutes`, and `enabled`. Slow-query rules additionally require `thresholdMs` and accept optional `environment` and `queryName` strings of 1–128 characters. Omit empty filters. Query-specific fields are rejected for issue rules. Updates replace the rule configuration; omitted filters are cleared.

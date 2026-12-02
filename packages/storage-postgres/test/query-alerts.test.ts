@@ -73,6 +73,7 @@ describe.skipIf(!hasDatabase)("slow-query alerts", () => {
       subject: "Slow database query",
       projectId: access.projectId,
       trigger: "slow_query",
+      environment: "production",
     });
     expect(payload.text).toBe("invoices.list took 500 ms (threshold: 500 ms).");
   });
