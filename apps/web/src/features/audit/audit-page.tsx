@@ -72,6 +72,8 @@ function AuditLog() {
       name = projectNames.get(target.id ?? "") ?? t("unknownProject");
     } else if (target.type === "invitation" && typeof entry.details.email === "string") {
       name = entry.details.email;
+    } else if (target.type === "cron_monitor" && typeof entry.details.name === "string") {
+      name = entry.details.name;
     } else if (target.type === "instance") {
       name = t("instanceTarget");
     }

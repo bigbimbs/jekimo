@@ -142,6 +142,37 @@ describe.skipIf(!hasDatabase)("cron monitoring storage", () => {
       await repository.checkIn(access.projectId, monitor.id, { runId, status: "ok" }, at("11:00:01")),
     ).toMatchObject({ status: "cancelled" });
   });
+  it("audit-logs create, pause and resume as cron monitor actions with the monitor name", async () => {
+    const monitor = (await repository.create(
+      access,
+      { ...input(), name: "Nightly backup", expression: "0 2 * * *", timezone: "Africa/Lagos" },
+      at("10:00:00"),
+    ))!;
+    await repository.setEnabled(access, monitor.id, false, at("10:01:00"));
+    await repository.setEnabled(access, monitor.id, false, at("10:02:00"));
+    await repository.setEnabled(access, monitor.id, true, at("10:03:00"));
+    expect(await repository.setEnabled(other, monitor.id, false, at("10:04:00"))).toBe(false);
+    const { rows } = await db.pool.query(
+      `SELECT action, actor_user_id, project_id, target_type, target_id, via_instance_admin, details
+       FROM audit_log WHERE action LIKE 'cron_monitor.%' OR details->>'area' = 'cron_monitor' ORDER BY id`,
+    );
+    const common = {
+      actor_user_id: access.userId,
+      project_id: access.projectId,
+      target_type: "cron_monitor",
+      target_id: monitor.id,
+      via_instance_admin: access.viaInstanceAdmin,
+    };
+    expect(rows).toEqual([
+      {
+        ...common,
+        action: "cron_monitor.created",
+        details: { name: "Nightly backup", expression: "0 2 * * *", timezone: "Africa/Lagos" },
+      },
+      { ...common, action: "cron_monitor.paused", details: { name: "Nightly backup" } },
+      { ...common, action: "cron_monitor.resumed", details: { name: "Nightly backup" } },
+    ]);
+  });
   it("collapses downtime gaps without creating an alert flood and prunes old history", async () => {
     const monitor = (await repository.create(access, input(), at("10:00:00")))!;
     await repository.scan(at("15:00:00"));

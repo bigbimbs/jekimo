@@ -71,6 +71,9 @@
     "issue.ignored": "Issue ignored",
     "issue.reopened": "Issue reopened",
     "issue.regressed": "Issue recurred",
+    "cron_monitor.created": "Cron monitor created",
+    "cron_monitor.paused": "Cron monitor paused",
+    "cron_monitor.resumed": "Cron monitor resumed",
     "data.bulk_deleted": "Data bulk deleted",
     "data.exported": "Data exported",
     "instance.settings_updated": "Instance settings updated",
@@ -92,6 +95,7 @@
     "issue": "Issue",
     "role": "Role",
     "session": "Session",
-    "instance": "Instance"
+    "instance": "Instance",
+    "cron_monitor": "Cron monitor"
   }
 }

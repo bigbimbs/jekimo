@@ -24,7 +24,7 @@ Instance admins open **Users**, **Invitations**, and **Audit log** from the acco
 
 Password-reset links replace earlier unused reset links. Completing a reset ends the user's sessions but does not remove two-factor authentication. User changes, invitation creation/revocation, and password-reset link creation use the existing audited API actions, without storing the links in audit details. Admin-only API checks and enforced 2FA still apply to every operation.
 
-The audit viewer uses actor/account emails, invitation recipient emails, readable target types, and available project names. Name lookups reflect current accounts/projects; removed or unavailable records have explicit fallback labels. Raw actor, target, and project identifiers remain available inside each row’s Details.
+The audit viewer uses actor/account emails, invitation recipient emails, cron monitor names, readable target types, and available project names. Name lookups reflect current accounts/projects; removed or unavailable records have explicit fallback labels. Raw actor, target, and project identifiers remain available inside each row’s Details.
 
 ## Notifications
 

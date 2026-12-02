@@ -167,6 +167,7 @@ Recorded events include:
 - Bulk deletion of events or issues.
 - Project data exported, with the requested time range and compression, never the content.
 - Issue resolved, ignored, or reopened, with the status before and after, and an issue reopened by a regression (no actor).
+- Cron monitor created (with its name, schedule, and timezone), paused, or resumed (with its name).
 - Instance settings changed.
 
 Each entry records the actor, the action, the target, the time, the source IP, and whether instance-admin authority was used. Entries never contain passwords, keys, session tokens, or event payloads.
