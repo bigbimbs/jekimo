@@ -35,6 +35,7 @@ import type {
   UserRecord,
 } from "../types/access.js";
 import type {
+  ActivitySummary,
   AppendEvent,
   EventActivity,
   EventPage,
@@ -465,6 +466,10 @@ export class MemoryMetadataRepository extends MemoryTwoFactorRepository implemen
   }
 }
 
+function isSpan(event: StoredEvent["event"]): boolean {
+  return event.fingerprint.startsWith(SPAN_FINGERPRINT_PREFIX);
+}
+
 export class MemoryEventStore implements EventStore {
   readonly capabilities: EventStoreCapabilities = { textSearch: true };
   readonly rows: (StoredEvent & { projectId: string })[] = [];
@@ -484,10 +489,20 @@ export class MemoryEventStore implements EventStore {
       query.slowMs,
     );
   }
-  async summarizeActivity(projectId: string, from: Date, to: Date): Promise<EventActivity[]> {
+  async summarizeActivity(projectId: string, from: Date, to: Date): Promise<ActivitySummary> {
     const groups = new Map<string, EventActivity>();
+    let spans = 0;
+    let databaseCalls = 0;
     for (const row of this.rows) {
       if (row.projectId !== projectId || row.receivedAt < from || row.receivedAt >= to) continue;
+      if (row.event.database) {
+        databaseCalls++;
+        continue;
+      }
+      if (isSpan(row.event)) {
+        spans++;
+        continue;
+      }
       const hour = new Date(row.receivedAt);
       hour.setUTCMinutes(0, 0, 0);
       const { kind, severity } = row.event;
@@ -496,10 +511,11 @@ export class MemoryEventStore implements EventStore {
       if (group) group.count++;
       else groups.set(key, { hour, kind, severity, count: 1 });
     }
-    return [...groups.values()].sort(
+    const activity = [...groups.values()].sort(
       (a, b) =>
         a.hour.getTime() - b.hour.getTime() || a.kind.localeCompare(b.kind) || a.severity.localeCompare(b.severity),
     );
+    return { activity, spans, databaseCalls };
   }
 
   async appendEvents(projectId: string, events: AppendEvent[]): Promise<{ inserted: string[] }> {
@@ -534,6 +550,7 @@ export class MemoryEventStore implements EventStore {
       .filter((r) => !severities || severities.length === 0 || severities.includes(r.event.severity))
       .filter((r) => !kinds || kinds.length === 0 || kinds.includes(r.event.kind))
       .filter((r) => query.database === undefined || Boolean(r.event.database) === query.database)
+      .filter((r) => query.spans === undefined || isSpan(r.event) === query.spans)
       .filter((r) => query.traceId === undefined || r.event.context?.trace_id === query.traceId)
       .filter((r) => query.environment === undefined || r.event.environment === query.environment)
       .filter((r) => query.release === undefined || r.event.release === query.release)
@@ -582,8 +599,7 @@ export class MemoryEventStore implements EventStore {
   async summarizeFingerprints(projectId: string, fingerprints?: string[]): Promise<FingerprintSummary[]> {
     const out = new Map<string, FingerprintSummary>();
     for (const r of this.rows) {
-      if (r.projectId !== projectId || r.event.database || r.event.fingerprint.startsWith(SPAN_FINGERPRINT_PREFIX))
-        continue;
+      if (r.projectId !== projectId || r.event.database || isSpan(r.event)) continue;
       if (fingerprints && !fingerprints.includes(r.event.fingerprint)) continue;
       const s = out.get(r.event.fingerprint);
       if (!s)

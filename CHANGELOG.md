@@ -104,4 +104,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SECURITY.md` now has a supported-versions table for `0.x` and states the policy from `1.0.0`: the latest minor, plus the previous minor for 90 days.
 - Dependabot groups GitHub Actions updates into one pull request.
 
+### Fixed
+
+- The project dashboard no longer counts request timing spans and database calls as custom events. Custom events, Total records, the activity chart, and the severity breakdown now cover exceptions, logs, and custom events only, so the Custom events figure matches the Events page; spans and database calls have their own **Request timings** and **Database calls** figures, linking to Traces and Database. The Events page no longer lists spans, and the trace page labels them "Request timing" instead of "Custom event". `GET /api/v1/projects/:id/events/summary` returns the two separate counts as `span_count` and `database_call_count` and leaves those records out of `activity`. `GET /api/v1/projects/:id/events` accepts `spans=true` or `spans=false`; without it, every record is returned as before. Update the API and web images together.
+
 [Unreleased]: https://github.com/bigbimbs/jekimo/commits/main

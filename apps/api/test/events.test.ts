@@ -229,6 +229,7 @@ describe("project event summary", () => {
       ]),
     );
     expect(JSON.stringify(body)).not.toContain("fatal");
+    expect(body).toMatchObject({ span_count: 0, database_call_count: 0 });
   });
 
   it("requires a session and project access", async () => {
@@ -238,5 +239,57 @@ describe("project event summary", () => {
     expect((await h.app.inject({ method: "GET", url, headers: { authorization: `Bearer ${key}` } })).statusCode).toBe(
       401,
     );
+  });
+});
+
+describe("timing spans and database measurements", () => {
+  const C = "prj_events_c";
+  const span = { kind: "event", severity: "info", fingerprint: "jekimo.span:1111111111111111" };
+  const query = {
+    kind: "event",
+    severity: "info",
+    database: { name: "invoices.list", system: "postgresql", operation: "select", duration_ms: 40, status: "ok" },
+  };
+
+  beforeAll(async () => {
+    await projectWithKey(h, alice, C);
+    const t = (s: number) => new Date(h.now.value.getTime() - s * 1000);
+    await storeEvent(h, C, { ...span, event_id: ID(30), message: "GET /health" }, t(30));
+    await storeEvent(h, C, { ...query, event_id: ID(31), message: "invoices.list" }, t(20));
+    await storeEvent(h, C, { event_id: ID(32), kind: "event", message: "checkout completed" }, t(10));
+    await storeEvent(h, B, { ...span, event_id: ID(33), message: "GET /health" }, t(5));
+  });
+
+  it.each([
+    ["?kind=event&database=false&spans=false", [32]],
+    ["?spans=false", [32, 31]],
+    ["?spans=true", [30]],
+    ["?spans=true&database=true", []],
+    ["", [32, 31, 30]],
+  ])("%s", async (query, expected) => {
+    expect((await list(alice, C, query)).ids).toEqual(expected.map(ID));
+  });
+
+  it("rejects a spans value other than true or false", async () => {
+    const res = await h.app.inject({ url: `/api/v1/projects/${C}/events?spans=yes`, headers: alice.headers });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.message).toBe("spans must be true or false");
+  });
+
+  it("filters spans within the project in the URL only", async () => {
+    expect((await list(bob, B, "?spans=true")).ids).toEqual([ID(33)]);
+    expect((await list(alice, A, "?spans=true")).ids).toEqual([]);
+    const res = await h.app.inject({ url: `/api/v1/projects/${C}/events?spans=true`, headers: bob.headers });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("summarizes spans and database measurements outside the activity counts", async () => {
+    const res = await h.app.inject({ url: `/api/v1/projects/${C}/events/summary`, headers: alice.headers });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      activity: [{ kind: "event", severity: "info", count: 1 }],
+      span_count: 1,
+      database_call_count: 1,
+    });
   });
 });

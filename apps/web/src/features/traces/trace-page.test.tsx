@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Outlet } from "react-router";
 import { expect, it, vi } from "vitest";
@@ -50,6 +50,39 @@ it("shows correlated queries and paginates without changing the trace or window"
   await userEvent.setup().click(screen.getByRole("button", { name: "Load more records" }));
   await screen.findByText("invoice complete");
   expect(listEvents).toHaveBeenLastCalledWith("one", { ...first, cursor: "next" });
+});
+it("labels timing spans apart from custom events", async () => {
+  const span = {
+    ...record,
+    event: {
+      ...record.event,
+      event_id: "span",
+      message: "GET /invoices/:id",
+      fingerprint: "jekimo.span:1111111111111111",
+      context: { trace_id: traceId, span_type: "span" },
+      database: undefined,
+    },
+  };
+  const custom = {
+    ...record,
+    event: {
+      ...record.event,
+      event_id: "custom",
+      message: "invoice sent",
+      fingerprint: "fp-sent",
+      database: undefined,
+    },
+  };
+  const listEvents = vi.fn().mockResolvedValue({ events: [span, custom, record] });
+  renderApp(routes, { path: `/traces/${traceId}`, api: fakeApi({ listEvents }) });
+  const records = await screen.findByRole("region", { name: "Trace records" });
+  const [spanRecord, customRecord, queryRecord] = within(records)
+    .getAllByRole("article")
+    .map((article) => within(article));
+  expect(spanRecord?.getByText("Request timing")).toBeInTheDocument();
+  expect(customRecord?.getByText("Custom event")).toBeInTheDocument();
+  expect(queryRecord?.getByText("Database call")).toBeInTheDocument();
+  expect(within(records).getAllByText("Custom event")).toHaveLength(1);
 });
 it("does not query malformed trace IDs", () => {
   const api = fakeApi();

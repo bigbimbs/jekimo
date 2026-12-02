@@ -36,6 +36,13 @@ export function parseExact(value: unknown, name: string, maxChars: number): stri
   return value;
 }
 
+export function parseBoolean(value: unknown, name: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (value !== "true" && value !== "false")
+    throw new ApiError(400, "invalid_request", `${name} must be true or false`);
+  return value === "true";
+}
+
 export function parseLimit(value: unknown, fallback: number, max: number): number {
   const limit = value === undefined ? fallback : Number(value);
   if (!Number.isInteger(limit) || limit < 1 || limit > max) {
