@@ -17,6 +17,6 @@
     "@jekimo/event-schema": "0.1.0",
     "@jekimo/storage-postgres": "0.1.0",
     "argon2": "^0.45.2",
-    "fastify": "^5.12.8"
+    "fastify": "^5.12.9"
   }
 }
